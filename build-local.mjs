@@ -15,7 +15,10 @@ for(const name of ['index','updates'])copyFileSync('public/'+name+'.html',root+'
 writeFileSync(root+'/index.html',read('public/index.html').replace('</head>',()=>'<style>'+read('public/paper.css')+'</style></head>'))
 for(const name of ['door','quay','broadcast'])copyFileSync('play/'+name+'.mp3',root+'/'+name+'.mp3')
 writeFileSync(root+'/credits.txt',read('play/LUCIDE-LICENSE.txt')+'\n'+read('play/THREE-LICENSE.txt'))
-const files=readdirSync(root).filter(f=>f!=='sw.js').sort(),version=createHash('sha256').update(files.map(f=>f+':'+createHash('sha256').update(readFileSync(root+'/'+f)).digest('hex')).join('\n')).digest('hex').slice(0,20)
+const sfx=readdirSync('play/sfx').filter(f=>f.endsWith('.mp3')).map(f=>'sfx/'+f)
+mkdirSync(root+'/sfx',{recursive:true})
+for(const name of sfx)copyFileSync('play/'+name,root+'/'+name)
+const files=readdirSync(root).filter(f=>f!=='sw.js'&&f!=='sfx').concat(sfx).sort(),version=createHash('sha256').update(files.map(f=>f+':'+createHash('sha256').update(readFileSync(root+'/'+f)).digest('hex')).join('\n')).digest('hex').slice(0,20)
 const urls=['/',...files.map(f=>'/'+f),'/updates']
 writeFileSync(root+'/sw.js',`const CACHE='after-hours-local-${version}',FILES=${JSON.stringify(urls)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));

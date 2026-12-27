@@ -5,7 +5,7 @@ import {safeOnlineResume,makeOnlineTransport,makeOnlineSeatSession} from './onli
 import {createRoomText,mountRoomText} from './room-text.js'
 import {makePendingSeatClaims} from './pending-seat-claim.mjs'
 import {venues} from './venues.js'
-import {fx,tune} from './audio.js'
+import {fx,tune,readAloud,stopReading} from './audio.js'
 import {lighting,repair,start,update,place,mapData,travel,life} from './world.js'
 const $=(s:string)=>document.getElementById(s) as any
 const panel=$('panel'),current=()=>room.pages.at(-1)
@@ -15,7 +15,7 @@ const chatButton=$('room-chat'),chatDrawer=$('room-chat-drawer'),chatScrim=$('ro
 function closeRoomTextView(restoreFocus=true){if(roomTextView){roomTextView.destroy();roomTextView=null}if(chatDrawer){chatDrawer.dataset.open='false';chatDrawer.inert=true;chatDrawer.setAttribute('aria-hidden','true')}if(chatScrim)chatScrim.dataset.open='false';if(chatButton){chatButton.setAttribute('aria-expanded','false');if(restoreFocus&&!chatButton.hidden)chatButton.focus({preventScroll:true})}}
 function openRoomText(){if(!roomText.read().available||panel.open||!chatDrawer)return false;if(roomTextView){roomTextView.focus();return true}chatDrawer.hidden=false;chatDrawer.inert=false;chatDrawer.dataset.open='true';chatDrawer.setAttribute('aria-hidden','false');if(chatScrim){chatScrim.hidden=false;chatScrim.dataset.open='true'}chatButton?.setAttribute('aria-expanded','true');roomTextView=mountRoomText($('room-text-host'),roomText);window.dispatchEvent(new Event('after-hours-chat-focus'));roomTextView.focus();return true}
 function toggleRoomText(){if(roomTextView)closeRoomTextView();else openRoomText()}
-if(chatButton&&chatDrawer){chatButton.onclick=toggleRoomText;if(chatScrim)chatScrim.onclick=()=>closeRoomTextView();$('room-chat-close').onclick=()=>closeRoomTextView();chatDrawer.addEventListener('focusin',()=>window.dispatchEvent(new Event('after-hours-chat-focus')));chatDrawer.addEventListener('keydown',e=>e.stopPropagation());roomText.subscribe(s=>{if(roomTextScope!==null&&roomTextScope!==s.scope)closeRoomTextView(false);roomTextScope=s.scope;chatButton.hidden=!s.available;chatDrawer.hidden=!s.available;if(chatScrim)chatScrim.hidden=!s.available;const badge=$('room-chat-unread');badge.hidden=!s.unread;badge.textContent=s.unread>99?'99+':String(s.unread||'');chatButton.querySelector('span').textContent=s.solo?'Log':'Chat';chatButton.title=s.solo?'Private study log':'Chat';chatButton.setAttribute('aria-label',s.solo?'Open private study log':s.unread?'Open room chat, '+s.unread+' unread':'Open room chat');$('room-chat-title').textContent=s.solo?'Private study log':s.partner||'Room chat';$('room-chat-label').textContent=s.solo?'Only on this device':'Private room chat'})}
+if(chatButton&&chatDrawer){chatButton.onclick=toggleRoomText;if(chatScrim)chatScrim.onclick=()=>closeRoomTextView();$('room-chat-close').onclick=()=>closeRoomTextView();chatDrawer.addEventListener('focusin',()=>window.dispatchEvent(new Event('after-hours-chat-focus')));chatDrawer.addEventListener('keydown',e=>e.stopPropagation());roomText.subscribe(s=>{if(roomTextScope!==null&&roomTextScope!==s.scope)closeRoomTextView(false);roomTextScope=s.scope;chatButton.hidden=!s.available;chatDrawer.hidden=!s.available;if(chatScrim)chatScrim.hidden=!s.available;const badge=$('room-chat-unread');if(s.unread>Number(badge.textContent||0)&&!s.solo)fx('chat');badge.hidden=!s.unread;badge.textContent=s.unread>99?'99+':String(s.unread||'');chatButton.querySelector('span').textContent=s.solo?'Log':'Chat';chatButton.title=s.solo?'Private study log':'Chat';chatButton.setAttribute('aria-label',s.solo?'Open private study log':s.unread?'Open room chat, '+s.unread+' unread':'Open room chat');$('room-chat-title').textContent=s.solo?'Private study log':s.partner||'Room chat';$('room-chat-label').textContent=s.solo?'Only on this device':'Private room chat'})}
 window.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'&&roomTextView&&!panel.open){e.preventDefault();e.stopPropagation();closeRoomTextView();return}if(e.key!=='Enter'||e.repeat||panel.open||!roomText.read().available)return;const target=e.target;if(target?.closest?.('input,textarea,select,button,a,summary,[contenteditable=true],[role=button]'))return;e.preventDefault();e.stopPropagation();openRoomText()},true)
 function bindRoomText(r){roomText.setRoom(r?{code:r.code,key:r.key,seat:r.seat,avatar:r.avatar,solo:r.solo,id:r.id,born:r.born,storyVersion:r.story?.version,onlineMode:transportMode==='online'}:null)}
 window.addEventListener('pagehide',e=>{closeRoomTextView(false);roomText.setRoom(null);if(!e.persisted)roomText.destroy()});window.addEventListener('pageshow',e=>{if(e.persisted)bindRoomText(room)});window.addEventListener('online',()=>roomText.wake());window.addEventListener('offline',()=>roomText.wake());window.addEventListener('storage',e=>{if(roomText.read().solo&&e.key?.startsWith('after-hours.study.v1.case.'))roomText.wake()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)roomText.wake()})
@@ -90,7 +90,7 @@ function setAccessPrefs(value){
  accessPrefs=parseAccessPrefs(value);try{localStorage['quay.accessibility']=JSON.stringify(accessPrefs)}catch{}
  applyAccessPrefs()
 }
-const cueLabels={pencil:'Pencil scratches',stamp:'Case stamp',door:'Door opens or closes',find:'Item or evidence recorded',solve:'Deduction confirmed',paper:'Journal page rustles',crash:'Vehicle collision',glass:'Collision · Glass breaks'}
+const cueLabels={cat:'Cat meows',dog:'Dog barks',bike:'Motorcycle starts',park:'Door shuts',start:'Car starts',stand:'Kickstand clicks',skid:'Tires skid',horn:'Horn sounds',rock:'Pebble clatters',bath:'Water splashes',brush:'Toothbrush scrubs',sleep:'Bedding rustles',repair:'Tools clink',radio:'Radio switch',chat:'New message',pin:'Map pin',ring:'Telephone rings',pencil:'Pencil scratches',stamp:'Case stamp',door:'Door opens or closes',find:'Item or evidence recorded',solve:'Deduction confirmed',paper:'Journal page rustles',crash:'Vehicle collision',glass:'Collision · Glass breaks'}
 function showCue(kind){
  if(document.hidden||!accessPrefs.captions||!cueLabels[kind])return false
  const now=Date.now()
@@ -206,6 +206,7 @@ function tell(text){
  timer=setTimeout(()=>$('toast').textContent='',4500)
 }
 function show(kind,html){
+ stopReading()
  if(kind!==mode&&kind!=='field-note'&&kind!=='speech')fx('paper')
  if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}
  const wasOpen=panel.open,oldMode=mode
@@ -218,17 +219,30 @@ function show(kind,html){
  panel.scrollTop=0
 }
 $('close').onclick=()=>panel.close()
-panel.onclose=()=>{if(!panel.open){mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
+panel.onclose=()=>{if(!panel.open){stopReading();mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
 panel.onclick=e=>{if(e.target===panel&&e.clientX<panel.getBoundingClientRect().left)panel.close()}
 // Every authored case is available independently. Solved markers are history, not admission.
 const unlocked=i=>Number.isInteger(i)&&i>=0&&i<$('cases').length
 let draft=[],draftAct=-1,extra=0
+function listenButton(parent,label,text){
+ if(!window.speechSynthesis)return
+ const b=document.createElement('button')
+ b.textContent=label
+ b.onclick=()=>{
+  if(b.textContent==='Stop reading'){stopReading();return}
+  if(localStorage.sound==='off'){b.textContent='Enable audio first';return}
+  if(!readAloud(text,()=>{b.textContent=label})){b.textContent='English device voice unavailable';return}
+  b.textContent='Stop reading'
+ }
+ parent.append(b)
+}
 function speech(name,line,opts=[]){
  // Keep the real game visible behind a lower conversation card. Only the
  // existing line-break separators are interpreted; case/NPC text stays text.
  show('speech','<header class="conversation-head"><span>Conversation</span><h2 class="speaker"></h2></header><p class="dialogue-line"></p><section id="responses" aria-label="Responses"></section>')
  $('page').querySelector('.speaker').textContent=name
  $('page').querySelector('.dialogue-line').textContent=String(line??'').replace(/<br\s*\/?\s*>/gi,'\n')
+ listenButton($('page').querySelector('.conversation-head'),'Listen',$('page').querySelector('.dialogue-line').textContent)
  for(const [label,fn] of (opts.length?opts:[['Continue',()=>panel.close()]])){
  const b=document.createElement('button');b.textContent=label;b.onclick=fn;$('responses').append(b)
  }
@@ -319,8 +333,10 @@ function interact(kind,r){
  const prize=()=>{if(!sessionStorage[key]){sessionStorage[key]='1';extra+=5;sessionStorage['bonus'+room.code]=extra;points();fx('find')}}
  if(kind==='pet'){
  const cat=r.kind==='cat'
- speech(r.name+' · '+r.kind,cat?'The cat blinks slowly and nudges your hand.':'A wagging tail. A muddy paw. A clear invitation.',[['Pet '+r.name,()=>{prize();speech(r.name,cat?'A warm purr. '+r.name+' rolls onto the pavement.':'You scratch behind both ears. '+r.name+' leans against your knee.')}],['Follow tracks',()=>speech(r.name,'Look closely at the area and check anything out of place. The tracks are not a verified clue.')]]);return
+ fx(r.kind)
+ speech(r.name+' · '+r.kind,cat?'The cat blinks slowly and nudges your hand.':'A wagging tail. A muddy paw. A clear invitation.',[['Pet '+r.name,()=>{fx(r.kind);prize();speech(r.name,cat?'A warm purr. '+r.name+' rolls onto the pavement.':'You scratch behind both ears. '+r.name+' leans against your knee.')}],['Follow tracks',()=>speech(r.name,'Look closely at the area and check anything out of place. The tracks are not a verified clue.')]]);return
  }
+ fx('talk')
  const greetings=['I was opening the shop when I saw the lights. You’re the detective, right?','Keep off the grass by the pond. I lost a shoe in there last week.','You just missed the last bus. Lucky you brought wheels.','The lamps come on at dusk. You can see the street reflected in the water.','I know that look. You’re working on '+room.title+', aren’t you?','I heard the radio host asking about you. Have you got a minute?']
  speech(r.name,greetings[r.k%6],[['Ask for a lead',()=>{
  prize();speech(r.name,tip?'I wasn’t a direct witness. Look for independent records and compare their details before drawing a conclusion.':'You’ve gathered your marked evidence. Compare the records before making a theory.',[['Present theory',deduce],['My journal',journal]])
@@ -545,7 +561,7 @@ function map(){
  const close=visible().map(p=>({p,d:Math.hypot(p.x-x,p.z-z)})).sort((a,b)=>a.d-b.d)[0]
  mapChoice=close&&close.d<6?close.p:{id:'map-point',kind:'point',label:'Map point',detail:'Selected town coordinate',x,z};refresh()
  }
- $('map-waypoint').onclick=()=>{if(mapChoice){setWaypoint(mapChoice);panel.close();tell('Waypoint set · '+mapChoice.label)}}
+ $('map-waypoint').onclick=()=>{if(mapChoice){setWaypoint(mapChoice);fx('pin');panel.close();tell('Waypoint set · '+mapChoice.label)}}
  $('map-clear').onclick=()=>{setWaypoint(null);refresh()}
  $('map-travel').onclick=()=>{if(mapChoice){const {x,z}=mapChoice;panel.close();const ok=travel(x,z);if(ok===false&&!mapData().ride)tell('No clear route to that point. Try a marked destination.')}}
  refresh()
@@ -667,6 +683,12 @@ async function chooseInvestigation(){
 $('leave').onclick=()=>{
  show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
  for(const action of ['radio','zoom'])$('menu-'+action).onclick=()=>{panel.close();$(action).click()}
+ if(mapData().ride){
+  const horn=document.createElement('button');horn.textContent='Sound horn · H'
+  horn.onclick=()=>{panel.close();fx('horn')}
+  $('menu-radio').after(horn)
+ }
+ listenButton($('page').querySelector('.case-menu-actions'),'Radio briefing','Lantern Quay dispatch. '+room.title+'. '+$('objective').textContent+'. '+$('clock').textContent)
  $('menu-cases').onclick=chooseInvestigation
  $('menu-hint').onclick=pocketHint
  $('menu-light').onclick=()=>$('light').click()
@@ -827,6 +849,7 @@ function receive(r,freshClaim=false){
  const old=room,prev=old&&current(),wasResume=!old&&!freshClaim&&!!activePointer()
  room=r;bindRoomText(r);update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
  const a=current(),n=a.spots.filter(s=>s.found).length
+ if((!old||switched)&&r.title==='Dead Air'&&r.pages.length===1)fx('ring')
  if(!old){
  if(transportMode==='online')setupCall(r)
  $('sound').classList.add('active')
@@ -887,7 +910,7 @@ function visit(kind,r){
  if(kind==='host'){
  const options=[['Browse collection',()=>{tab=3;query=v.name;journal()}],['Ask for a lead',()=>{const clue=current().spots.find(s=>!s.found);speech(v.host,clue?'I did not see the whole incident. Search the known case locations, then compare independent accounts.':'You’ve searched your locations. Ready to compare notes?',[['Deduce',deduce]])}]]
  for(const t of (current().interviews||[]).filter(t=>t.active&&t.venue===v.id))options.unshift([t.challenged?'Review · '+t.title:(t.heard?'Continue interview · ':'Interview · ')+t.title,()=>openInterview(t.id)])
- if(v.id===6)options.unshift(['Repair windshield',()=>{repair();fx('find');speech(v.host,'New windshield fitted. You’re good to go.')}])
+ if(v.id===6)options.unshift(['Repair windshield',()=>{repair();fx('repair');speech(v.host,'New windshield fitted. You’re good to go.')}])
  if(v.id===8)options.unshift(['Play broadcast',()=>tune()])
  speech(v.host+' · '+v.name,v.story,options);return
  }

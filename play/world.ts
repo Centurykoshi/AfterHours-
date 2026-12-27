@@ -4,7 +4,7 @@ import {bikeStep,vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,s
 import {profile} from './lighting.js'
 import {venues} from './venues.js'
 import models from './towers.js'
-import {fx,tune,engine,crash} from './audio.js'
+import {fx,tune,engine,crash,surroundings} from './audio.js'
 import * as T from 'three'
 import {renderer} from './render.js'
 import {MURDER_CASE_ID,murderChildParent,murderParentChild,murderRoomName,murderHasScene,murderCityAnchor,childDoorAnchor,eligibleMurderMarkers,murderCanUseAnchor,murderPickBox,buildMurderScene} from './murder-scene.js'
@@ -784,6 +784,7 @@ function seatRider(person,bike){
 }
 
 function ridePose(id){
+ if(ride!==id)fx(id===2?'bike':id?'start':ride===2?'stand':'park')
  seatRider(actor,id===2?rides[2].obj:null)
  ride=id
  actor.limbs.forEach((limb,i)=>limb.rotation.x=ride===2?(i===0||i===2?-.74:-1.05):0)
@@ -886,7 +887,7 @@ function updateTown(dt,now){
  const dir=actor.body.rotation.y
  headlights.position.set(p.x+Math.sin(dir)*2.2,1,p.z+Math.cos(dir)*2.2)
  headlights.target.position.set(p.x+Math.sin(dir)*8,0,p.z+Math.cos(dir)*8)
- const r=rides[ride];r.x=p.x;r.z=p.z;r.angle=actor.body.rotation.y;actor.body.position.y=ride===2?.45:0;engine(speedNow)}
+ const r=rides[ride];r.x=p.x;r.z=p.z;r.angle=actor.body.rotation.y;actor.body.position.y=ride===2?.45:0;engine(speedNow,ride===2)}
  for(const r of movingObjects){
  if(r.id&&r.label&&!availableRides().includes(r)){if(r.obj)r.obj.visible=false;continue}
  const d=dist(r.x,r.z)
@@ -903,7 +904,7 @@ function updateTown(dt,now){
  const o=r.obj;o.visible=true
  if(rock){
  const reach=isCar(ride)?1.38:ride?.89:.6
- if(d<reach&&d>.001){r.dx=(r.x-p.x)/d*(ride?5:2);r.dz=(r.z-p.z)/d*(ride?5:2)}
+ if(d<reach&&d>.001){if(Math.hypot(r.dx,r.dz)<.5)fx('rock');r.dx=(r.x-p.x)/d*(ride?5:2);r.dz=(r.z-p.z)/d*(ride?5:2)}
  if(Math.abs(r.dx)+Math.abs(r.dz)>.025){
  if(stand(r.x+r.dx*dt,r.z+r.dz*dt)){r.x+=r.dx*dt;r.z+=r.dz*dt}
  r.dx*=Math.exp(-4*dt);r.dz*=Math.exp(-4*dt);o.rotation.x+=r.dz*dt*2;o.rotation.z-=r.dx*dt*2
@@ -969,6 +970,8 @@ function day(dt){
  el('energy').value=rest;el('wash').value=hygiene
 }
 export function life(act){
+ const cue={'Sleep':'sleep','Brush teeth':'brush','Take a bath':'bath','Read':'paper'}[act]
+ if(cue)fx(cue)
  if(act==='Sleep'){hour=7;rest=100}
  if(act==='Brush teeth')hygiene=Math.min(100,hygiene+35)
  if(act==='Take a bath')hygiene=100
@@ -1142,7 +1145,8 @@ window.addEventListener('keydown',e=>{
  if(['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s','shift'].includes(k)){keys.add(k);e.preventDefault()}
  if(k==='e'&&!e.repeat)interact()
  if(k==='m')el('map').click()
- if(k==='r')tune()
+ if(k==='r'&&!e.repeat)tune()
+ if(k==='h'&&ride&&!e.repeat)fx('horn')
  if(k==='j')el('journal').click()
 })
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
@@ -1186,11 +1190,23 @@ function walk(person,t,pace){
  person.limbs.forEach((l,i)=>l.rotation.x=(i===0||i===3?1:-1)*Math.sin(t)*.62*pace)
  person.body.position.y=Math.abs(Math.sin(t))*.061*pace
 }
-let last=0
+let last=0,nextSound=0,lastSpeed=0
 function loop(now){
  requestAnimationFrame(loop)
  let dt=Math.min(.25,(now-last)/1000);last=now
  const p=actor.body.position
+ if(state&&now>=nextSound){
+  nextSound=now+210
+  let pond=0,passing=0
+  if(area<0){
+   for(const lake of parks)pond=Math.max(pond,1-Math.hypot((lake.x-p.x)/16,(lake.z-p.z)/11))
+   for(const car of traffic)passing=Math.max(passing,1-Math.hypot(car.x-p.x,car.z-p.z)/10)
+  }
+  surroundings(area<0,night,Math.min(1,pond*2),passing)
+  if(ride&&paused())engine(-1)
+  if(ride&&!paused()&&lastSpeed>10&&lastSpeed-speedNow>5)fx('skid')
+  lastSpeed=ride?speedNow:0
+ }
  if(state&&!paused()&&!vehiclePending){
  if(freeze&&!auto)freeze=''
  day(dt)
@@ -1256,7 +1272,7 @@ function loop(now){
  const walked=Math.hypot(p.x-oldX,p.z-oldZ)
  if(walked<.0001){if(moving){walk(actor,0,0);moving=false;dirty=true}if(goal){goal=null;auto=null;path=[]}continue}
  const turn=Math.atan2(dx,dz)-actor.body.rotation.y;actor.body.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt/ticks*16)
- fx("step");steps+=walked*2.6;walk(actor,steps,1);moving=true;dirty=true
+ fx("step",area>=0,keys.has('shift')||Math.hypot(...stick)>.94);steps+=walked*2.6;walk(actor,steps,1);moving=true;dirty=true
  }else if(moving){walk(actor,0,0);moving=false;dirty=true}
  if(goal&&Math.hypot(goal.x-p.x,goal.z-p.z)<.025){
  goal=path.shift()
