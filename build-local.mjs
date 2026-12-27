@@ -5,11 +5,12 @@ import {readFileSync,writeFileSync,mkdirSync,copyFileSync,readdirSync,rmSync} fr
 import {createHash} from 'node:crypto'
 const read=f=>readFileSync(f,'utf8')
 const root='dist/public';mkdirSync(root,{recursive:true})
-const modules=['client','local-action','local-storage','vehicle-collision','vehicle-visuals','lighting','venues','towers','audio','world','render','three.module','three.core']
+const modules=['client','local-action','local-storage','vehicle-collision','vehicle-visuals','murder-scene','lighting','venues','towers','audio','world','render','three.module','three.core']
 for(const k of modules){const data=k.startsWith('three')?read('play/'+k+'.js'):stripTypeScriptTypes(read('play/'+k+'.ts'));writeFileSync(root+'/'+k+'.js',data)}
+for(const name of ['case-adapter','strip-table'])copyFileSync('play/'+name+'.mjs',root+'/'+name+'.mjs')
 const worker=read('worker.js'), marker='\nexport default {async fetch(request,env){'
 if(worker.split(marker).length!==2)throw Error('Worker entry changed; review exact rules export.')
-writeFileSync(root+'/local-rules.js','const books='+read('cases.json')+';const interviews='+read('interviews.json')+';\n'+worker.split(marker)[0]+'\nexport {processAction}; export const caseCount=books.length;\n')
+writeFileSync(root+'/local-rules.js','const books='+read('cases.json')+';const interviews='+read('interviews.json')+ ';const murderCase='+read('murder-case.json')+';\n'+read('murder-engine.js')+'\n'+read('murder-save-validator.js')+'\n'+worker.split(marker)[0]+'\nexport {processAction,validSoloCaseExtension}; export const caseCount=books.length+1;\n')
 for(const name of ['index','updates'])copyFileSync('public/'+name+'.html',root+'/'+name+'.html')
 for(const name of ['door','quay','broadcast'])copyFileSync('play/'+name+'.mp3',root+'/'+name+'.mp3')
 writeFileSync(root+'/credits.txt',read('play/LUCIDE-LICENSE.txt')+'\n'+read('play/THREE-LICENSE.txt'))

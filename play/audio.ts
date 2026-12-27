@@ -29,7 +29,9 @@ function ping(hz,offset,span){
  o.connect(g).connect(context.destination);o.start(t);o.stop(t+span)
 }
 let last=0
+function emitCue(kind:string){try{document.dispatchEvent(new CustomEvent('quay:cue',{detail:kind}))}catch{}}
 export function fx(kind:string){
+ if(['door','find','solve','paper'].includes(kind))emitCue(kind)
  if(!enabled||!context||document.hidden)return
  if(kind==='door'){door.currentTime=0;door.play().catch(()=>{});return}
  if(kind==='find'||kind==='solve'){
@@ -64,6 +66,7 @@ export function engine(rpm){
  motor.frequency.setTargetAtTime(45+Math.max(0,rpm)*3,context.currentTime,.09)
 }
 export function crash(power,glass){
+ emitCue(glass?'glass':'crash')
  if(!enabled||!context||document.hidden)return
  const now=context.currentTime
  const burst=(at,dur,freq,amp)=>{

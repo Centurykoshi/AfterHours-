@@ -7,6 +7,7 @@ import models from './towers.js'
 import {fx,tune,engine,crash} from './audio.js'
 import * as T from 'three'
 import {renderer} from './render.js'
+import {MURDER_CASE_ID,murderChildParent,murderParentChild,murderRoomName,murderHasScene,murderCityAnchor,childDoorAnchor,eligibleMurderMarkers,murderCanUseAnchor,murderPickBox,buildMurderScene} from './murder-scene.js'
 const el=(s:string)=>document.getElementById(s)
 const scene=new T.Scene(),camera=new T.OrthographicCamera(-15,15,10,-10,.1,120)
 scene.background=new T.Color('#488aa3')
@@ -295,7 +296,10 @@ let goal=null,path=[],auto=null,near=null,zoom=1,dirty=true,steps=0,lastSent=0,l
 const pointer=new T.Vector3(),focus=new T.Vector3(),target=new T.Vector3(),keys=new Set<string>()
 const names=[['Marigold Villa','Clock House','Rose Cottage'],['Chef’s House','Radio House','Hotel Annex'],['Boat House','Customs House','Pilot’s Lodge']]
 names.push(['Reel House','Projection Booth','Ticket Office'],['Ice Lodge','Boiler House','Pier Office'],['Mail Depot','Station House','Fruit Market'],['Glass Gallery','Pump House','Map Archive'],['Jasmine Hall','Photo Studio','Bridal Suite'],['Boat Shed','Light Station','Old Clinic'])
+names.push(['Cinema side office','Archive workroom','Restoration office'])
 const objectNames=['Desk','Radio','Trunk','Books']
+const isMurderCase=()=>state?.id===MURDER_CASE_ID&&!!state?.story
+let murderGeometry=null
 const towers=models.map(groups=>Object.entries(groups).map(([c,points])=>{
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals()
@@ -701,6 +705,7 @@ function drivingClear(x,z,heading){
 }
 const water=new Set(parks.map(p=>p.k))
 function resetStage(){
+ murderGeometry=null
  chunks.clear()
  if(stage){stage.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.userData.packed)o.geometry.dispose()});scene.remove(stage)}
  maker=stage=new T.Group();scene.add(stage);solids=[];seed=1021
@@ -852,7 +857,9 @@ export function life(act){
  day(0);dirty=true
 }
 export function mapData(){
- return {lots,parks,streets,rides,p:actor.body.position,area,houses,home,names:names[state.id],partner,facing:actor.body.rotation.y,ride,damage}
+ const murder=isMurderCase(),mappedHouses=murder?[0,1,2].map(a=>{const p=murderCityAnchor(a,venues);return [p.x,p.z-4.16]}):houses
+ const caseLocationAnchors=murder?state.story.locations.map(l=>({...murderCityAnchor(l.area,venues),area:l.area,id:l.id,title:l.title})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)):[]
+ return {lots,parks,streets,rides,p:actor.body.position,area,houses:mappedHouses,home,names:names[state.id],partner,facing:actor.body.rotation.y,ride,damage,caseLocationAnchors}
 }
 export function travel(x,z){
  if(ride){mount(0);if(ride)return false}
@@ -863,12 +870,44 @@ export function travel(x,z){
  return true
 }
 
-export const place=(id:number,k:number)=>(names[id][Math.floor(k/4)]||'Home')+' · '+objectNames[k%4]
+export const place=(id:number,k:number)=>{
+ if(id===MURDER_CASE_ID&&isMurderCase()){
+  const a=Math.floor(k/4),loc=state.story.locations.find(l=>l.area===a),r=state.story.resources.find(r=>r.location===loc?.id&&r.marker===k%4)
+  return (loc?.title||murderRoomName(a)||'Case location')+' · '+(r?.title||'Inspect object')
+ }
+ return (names[id][Math.floor(k/4)]||'Home')+' · '+objectNames[k%4]
+}
 function marker(x,z,y,label,action,kind,done=false){
  const node=document.createElement('button')
  node.className='mark '+kind+(done?' done':'');node.textContent=label
  node.onclick=()=>go(x,z,action)
  el('markers').append(node);markers.push({x,z,y,label,action,node})
+}
+function useMurderAnchor(expectedArea,anchor,action){
+ if(!isMurderCase()||area!==expectedArea||ride||paused())return
+ const ready=()=>murderCanUseAnchor(area,expectedArea,actor.body.position,anchor,free,!!ride)
+ if(ready()){path=[];goal=null;auto=null;action();return}
+ // Legacy route search may stop near a blocked point. Re-check exact anchor
+ // and full short segment afterwards; never examine remotely or through a wall.
+ go(anchor.x,anchor.z,()=>{if(ready())action()})
+}
+function murderMarker(anchor,visual,label,action,kind,done=false,pickBox=null){
+ const expected=area,invoke=()=>useMurderAnchor(expected,anchor,action)
+ marker(anchor.x,anchor.z,visual.y,label,invoke,kind,done)
+ const m=markers.at(-1);m.visual=visual;m.pickBox=pickBox;m.murderExpected=expected;m.node.onclick=invoke
+}
+function murderSigns(){
+ for(const m of eligibleMurderMarkers(state.story,area,state.seat,state.solo)){
+  const box=m.witness?murderGeometry?.personBoxes.get(m.person):murderGeometry?.propBoxes.get(m.recordId)
+  if(!box)continue
+  const c=box.getCenter(new T.Vector3()),y=box.max.y+(m.witness?.38:.78),label=(m.resource.collected?'✓ ':'◆ ')+m.resource.title
+  const payload={recordId:m.recordId,area,...(m.witness?{person:m.person}:{marker:m.marker})}
+  murderMarker(m.anchor,{x:c.x,y,z:c.z},label,()=>handle('murder-examine',payload),m.witness?'chat':'object',!!m.resource.collected,box)
+ }
+ const child=murderParentChild(area)
+ if(child!==null)murderMarker(childDoorAnchor,{x:6.65,z:childDoorAnchor.z,y:2.57},state.story.locations.find(l=>l.area===child)?.title||'Side room',()=>enter(child),'door')
+ const parent=murderChildParent(area),exit={x:0,z:4.03}
+ murderMarker(exit,{...exit,y:1.35},parent===null?'Outside':'Return to '+(venues[parent-4]?.name||'venue'),()=>enter(parent??-1),'exit')
 }
 function signs(){
  el('markers').replaceChildren();markers=[];near=null
@@ -876,11 +915,12 @@ function signs(){
  const spots=state?.pages.at(-1).spots||[]
  if(area===-1){
  townSigns()
- houses.forEach(([x,z],i)=>{
+ if(!isMurderCase())houses.forEach(([x,z],i)=>{
  const list=spots.filter(s=>Math.floor(s.id/4)===i),count=list.filter(s=>!s.found).length
  marker(x,z+3.59,2.05,names[id][i]+(list.length?'  '+(count?'◆ '+count:'✓'):''),()=>enter(i),'door',list.length&&!count)
  })
  }else{
+ if(isMurderCase()&&murderHasScene(area)){murderSigns();dirty=true;return}
  if(area>=4)venueSigns(venues[area-4])
  else if(area===3){
  const actions=['Brush teeth','Radio','Take a bath','Read']
@@ -913,21 +953,31 @@ function batch(){
   }
  }
 }
-function enter(n){
+function enter(n,resuming=false){
  if(ride)return
- const old=area;if(old!==n)fx('door');area=n
+ const murder=isMurderCase(),old=area,parent=murder?murderChildParent(n):null
+ // The case's side rooms are actual adjoining interiors, not disguised
+ // generic houses. Resume can restore a saved child scene on relaunch.
+ if(parent!==null&&old!==parent&&!resuming)return
+ if(murder&&n===-1&&murderChildParent(old)!==null)n=murderChildParent(old)
+ if(old!==n)fx('door');area=n
  dynamic.visible=!!state&&n<0
  freeze='';resetStage()
  actor.body.position.set(0,0,n<0?3.15:3.01)
- if(n<0&&old>=0){const [x,z]=old>=4?[venues[old-4].x,venues[old-4].z]:old===3?home:houses[old];actor.body.position.set(x,0,z+4.15)}
+ if(n<0&&old>=0){const anchor=murder&&murderHasScene(old)?murderCityAnchor(old,venues):null;const [x,z]=old>=4?[venues[old-4].x,venues[old-4].z]:old===3?home:houses[old];actor.body.position.set(anchor?.x??x,0,anchor?.z??(z+4.15))}
  if(n<0){if(state)town();else outside(0)}
- else if(n>=4)inside(venues[n-4])
+ else if(murder&&murderHasScene(n)){
+  const built=buildMurderScene(n,{box,cyl,ball,beam,local,block,windowFrame,citizen});limits=built.limits
+  stage.updateMatrixWorld(true)
+  murderGeometry={propBoxes:new Map(built.propNodes.map(p=>[p.recordId,new T.Box3().setFromObject(p.node,true)])),personBoxes:new Map(built.personNodes.map(p=>[p.person,new T.Box3().setFromObject(p.node,true)]))}
+  if(murderChildParent(old)===n)actor.body.position.set(childDoorAnchor.x-.21,0,childDoorAnchor.z)
+ }else if(n>=4)inside(venues[n-4])
  else if(n===3)myHouse()
  else room(n)
  batch()
- actor.body.rotation.y=area<0?.18:pi
+ actor.body.rotation.y=murder&&murderChildParent(old)===n?-pi/2:area<0?.18:pi
  goal=null;path=[];auto=null;keys.clear();stick=[0,0]
- el('location').textContent=n<0?'Lantern Quay':n>=4?venues[n-4].name:n===3?'Home':names[state?.id??0][n]
+ el('location').textContent=n<0?'Lantern Quay':n>=4?venues[n-4].name:n===3?'Home':murder?murderRoomName(n):names[state?.id??0][n]
  signs();areaSerial++;resize();follow(1);dirty=true
 }
 function free(x,z){
@@ -980,7 +1030,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput(
 canvas.onpointerdown=e=>{
  if(!state||paused())return
  const ray=new T.Raycaster()
- ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera)
+ if(isMurderCase()&&murderHasScene(area)){
+  const rect=canvas.getBoundingClientRect();ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera)
+  stage.updateMatrixWorld(true);const hit=ray.intersectObject(stage,true)[0],eligible=markers.filter(m=>m.murderExpected===area&&m.pickBox).map(m=>({box:m.pickBox,action:m.action}))
+  const picked=murderPickBox(ray.ray,eligible,hit?.distance??Infinity);if(picked){picked.action();return}
+ }else ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera)
  ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),pointer)
  go(pointer.x,pointer.z)
 }
@@ -1103,7 +1157,7 @@ function loop(now){
  }}
  item.node.hidden=!!ride||item.ref&&dist(item.x,item.z)>(item.ref.kind?7.5:13)
  if(item.node.hidden)continue
- const v=new T.Vector3(item.x,item.y,item.z).project(camera)
+ const v=item.visual?new T.Vector3(item.visual.x,item.visual.y,item.visual.z).project(camera):new T.Vector3(item.x,item.y,item.z).project(camera)
  if(Math.abs(v.x)>1.12||Math.abs(v.y)>1.12){item.node.hidden=true;continue}
  item.node.style.left=(v.x+1)*50+'%';item.node.style.top=(1-v.y)*50+'%'
  const d=item.ref?.label?vehicleDistance(p.x,p.z,bodyFor(item.ref))+.7:Math.hypot(p.x-item.x,p.z-item.z)
@@ -1135,13 +1189,14 @@ export function start(onSend,onInspect,onHandle){
 }
 export function update(r){
  let fresh=!state,changed=fresh||state.pages.length!==r.pages.length||state.pages.at(-1).spots.filter(s=>s.found).length!==r.pages.at(-1).spots.filter(s=>s.found).length
+ if(!fresh&&r.id===MURDER_CASE_ID){const key=s=>(s?.resources??[]).map(r=>[r.id,r.examined,r.collected,r.shared]);changed=changed||JSON.stringify(key(state.story))!==JSON.stringify(key(r.story))}
  state=r;me=r.avatar;actor=people[me];actor.body.visible=true;partner=r.partner
  if(fresh){
  const saved=JSON.parse(sessionStorage.getItem('life'+r.code+r.seat)||'null')
  hour=(8+Math.max(0,(Date.now()-(r.born||Date.now()))/30000))%24
  if(saved){damage=saved.damage||0;hour=saved.hour;hygiene=saved.hygiene;rest=saved.rest;for(let i of [1,2])Object.assign(rides[i],saved.vehicles[i])}
  enter(-1);actor.body.position.x=me?.85:-.85
- if(saved){if(saved.area>=0)enter(saved.area);else travel(saved.x,saved.z)}
+ if(saved){if(saved.area>=0)enter(saved.area,true);else travel(saved.x,saved.z)}
  }
  else if(changed)signs()
 }

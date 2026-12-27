@@ -170,6 +170,95 @@ dialog.map{width:min(1110px,96vw);background:#ead8ae;border:1px solid #b29a6d;pa
 .map-key{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:8px;font:12px/1.4 system-ui;color:#5d4d36}.map-key span{display:flex;align-items:center;gap:4px}.map-key i{width:9px;height:9px;display:inline-block;border:1px solid #f7e8be;background:#8d402c}.key-lead{transform:rotate(45deg)}.map-key .key-venue{background:#355d58}.map-key .key-player{background:#19343b;border-radius:50%}.map-key .key-partner{background:#75366b;border-radius:50%}
 @media(max-width:915px){#minimap{left:auto;right:8px;bottom:auto;top:66px;max-width:122px}.mini-map-button{width:96px;height:96px;border-width:2px}#waypoint-label{max-width:122px;font-size:10px}.map .map-layout{grid-template-columns:minmax(0,1fr) minmax(180px,34%);gap:10px}.map #dest{max-height:180px}}
 @media(max-width:620px){dialog.map{padding:12px;max-height:94dvh}.map .map-layout{grid-template-columns:1fr}.map-aside{padding:0;border:0;border-top:1px solid #b6a076;padding-top:9px}.map #dest{display:grid;grid-template-columns:1fr 1fr;max-height:125px}.map-destination{min-height:44px}.map-selected .tools button,#map-filters button{min-height:44px}.map-key{font-size:11px;gap:9px}.map-help{font-size:12px}.mini-map-button{width:82px;height:82px}#minimap{max-width:106px}}
+
+/* Contextual help is a temporary, nonmodal card; never covers the game view
+   permanently. Existing physical evidence and story data stay authoritative. */
+#coach{position:fixed;left:22px;bottom:210px;width:min(252px,65vw);padding:12px 14px;display:grid;gap:7px;z-index:2}
+#coach small{letter-spacing:1px;font-size:10px}#coach strong{display:block;font:600 16px/1.25 Georgia;color:#ffe09a;margin:5px 0}
+#coach p{font-size:13px;line-height:1.35;color:#ebdfca}#coach button{justify-self:start;min-height:38px;padding:6px 10px;background:none;color:#ffefce;border-radius:7px;font-size:12px}
+body:has(dialog[open]) #coach{visibility:hidden}
+.coach-inline{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #bfa677;border-left:4px solid #a87935;background:#f3e5c5;padding:11px 13px;border-radius:8px;margin-bottom:14px}
+.coach-inline small{display:block;color:#805223;letter-spacing:1px}.coach-inline strong{font:600 15px/1.3 Georgia;color:#254443}.coach-inline p{margin:4px 0!important;font-size:13px;line-height:1.35}
+#coach-skip-inline{min-height:40px;white-space:nowrap}
+#caption-live.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#audio-caption{position:fixed;left:50%;bottom:27vh;transform:translateX(-50%);max-width:calc(100vw - 28px);padding:7px 12px;background:#0b1e27e8;border:1px solid #d5bd8d70;border-radius:8px;color:#fff2d4;font:600 14px/1.4 system-ui;pointer-events:none;z-index:3;text-align:center}
+body:has(dialog[open]) #audio-caption{visibility:hidden}
+dialog.settings{width:min(470px,94vw);padding:24px;background:#f9efd7;color:#243a39;max-height:90dvh;overflow:auto}
+.settings h2{font:600 26px/1.15 Georgia;margin:7px 0 13px}.setting-group{border-top:1px solid #bfad8a;padding:12px 0}
+.setting-group h3{font:600 16px Georgia;margin:0 0 7px;color:#27564d}.setting-group label{font-size:14px;font-weight:600}.setting-group p{font-size:12px;line-height:1.4;color:#655c46;margin:6px 0}
+.setting-group select{display:block;width:100%;background:#fff9eb;color:#253d38;border:1px solid #a79473;margin-top:5px;min-height:42px;border-radius:8px}
+.setting-group option{background:#fff9eb;color:#253d38}.setting-check{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0}.setting-check span{display:grid;gap:3px}.setting-check small{font:12px/1.35 system-ui;color:#655c46;text-transform:none;letter-spacing:0}.setting-check input{width:21px;height:21px;margin:4px;accent-color:#21574d}
+.settings-footer,.case-menu-actions{display:flex;flex-wrap:wrap;gap:8px}.settings-footer button{flex:1;min-height:44px}.settings-footer .hot{color:#17343d;background:#ffce66}
+.case-menu-actions{display:grid}.case-menu-actions button{text-align:left;min-height:44px}.case-menu-actions button.hot{background:#ffce66;color:#17343d}.graphics .settings-entry{width:100%;margin-top:12px;background:none;border-color:#fff3}
+#settings-saved{font:12px system-ui;color:#27564d;min-height:14px;margin:8px 0 0}
+/* Scout's actual evidence inspection: canvas is an interactive record face,
+   with keyboard/read alternative and separate, legible comparison cards. */
+.speech.inspection{width:min(920px,96vw);max-height:80dvh}.artifact-workspace{margin:10px 0 13px;display:grid;gap:10px}.artifact-comparison{grid-template-columns:repeat(2,minmax(0,1fr))}
+.artifact-card{min-width:0;padding:12px;background:#0f2630;border:1px solid #cdb08665;border-radius:9px}.artifact-card h3{font:600 15px/1.3 Georgia;color:#ffdf9d;margin:0 0 8px}
+.artifact-canvas{display:block;width:100%;height:auto;max-height:230px;object-fit:contain;touch-action:none;border:1px solid #b59a69;border-radius:6px;background:#dcc89a;outline-offset:2px;cursor:grab}.artifact-canvas:active{cursor:grabbing}
+.artifact-controls{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.artifact-controls button{min-height:44px;flex:1 1 auto;padding:7px 9px!important;border-radius:7px;font-size:12px}
+.artifact-detail{background:#243f45;color:#fff1d8;border-radius:7px;padding:9px;margin-top:9px;white-space:pre-line;overflow-wrap:anywhere}.artifact-card p,.artifact-detail p{font:14px/1.4 Georgia;margin:5px 0;color:#f6ebd5}
+/* Scales text and control sizing, not the canvas/camera/physics. */
+:root{--ui-type-scale:1}body{font-size:calc(15px * var(--ui-type-scale))}
+nav button,#dock button,.glass button,#act,.map button,.journal button,.settings button,.speech button{font-size:calc(14px * var(--ui-type-scale))}
+#counts,#caseprogress,#waypoint-label,#coach p,#coach button,.record-meta,.map-key,.settings .setting-group p{font-size:calc(12px * var(--ui-type-scale))}
+#objective{font-size:calc(13px * var(--ui-type-scale))}#meta{font-size:calc(19px * var(--ui-type-scale))}
+.speech .dialogue-line{font-size:calc(19px * var(--ui-type-scale))}.speech h2.speaker{font-size:calc(22px * var(--ui-type-scale))}
+#bookbody>p,#bookbody .scene-text,.summary-act p,.summary-act li{font-size:calc(17px * var(--ui-type-scale))}.record p,.artifact-detail,.artifact-card p{font-size:calc(14px * var(--ui-type-scale))}
+#bookbody input,#bookbody select,#bookbody textarea{font-size:calc(14px * var(--ui-type-scale))}
+:root[data-ui-scale="130"] nav.game,:root[data-ui-scale="115"] nav.game{max-width:65vw;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+:root[data-high-contrast="true"] :is(.glass,.mark,#toast,#audio-caption,.speech,.graphics){background:#071820;color:#fff;border-color:#f6e6b8}
+:root[data-high-contrast="true"] .speech :is(h2,p,small),:root[data-high-contrast="true"] #counts,:root[data-high-contrast="true"] #caseprogress,:root[data-high-contrast="true"] #coach p{color:#fff}
+:root[data-high-contrast="true"] :is(.journal,.settings,dialog.report,#bookbody,.map-aside){background:#fffbea;color:#181d18}
+:root[data-high-contrast="true"] .record{background:#fff;color:#181d18;border-color:#4a5243}
+:root[data-high-contrast="true"] :is(.record-meta,.map-help,.map-key,.setting-group p,.setting-check small){color:#333b33}
+:root[data-high-contrast="true"] :is(.tabs,.book footer,.next-lead,.coach-inline){background:#f3ead0;color:#172523;border-color:#4a5243}
+:root[data-high-contrast="true"] button:focus-visible,:root[data-high-contrast="true"] input:focus-visible,:root[data-high-contrast="true"] select:focus-visible,:root[data-high-contrast="true"] canvas:focus-visible{outline:3px solid #8c4a16;outline-offset:3px}
+:root[data-high-contrast="true"] .glass button:focus-visible,:root[data-high-contrast="true"] .speech button:focus-visible{outline-color:#ffe06b}
+@media(max-width:915px){#coach{left:8px;bottom:185px;width:min(220px,60vw)}:root[data-ui-scale="115"] nav.game,:root[data-ui-scale="130"] nav.game{max-width:96vw}.map-aside,.speech,.settings{min-width:0}.speech .dialogue-line{font-size:calc(17px * var(--ui-type-scale))}#meta{font-size:calc(15px * var(--ui-type-scale))}}
+@media(max-width:620px){#coach{bottom:185px;max-width:58vw;padding:9px 10px}#coach p{font-size:calc(12px * var(--ui-type-scale))}#coach button{min-height:44px}.coach-inline{align-items:start;flex-wrap:wrap}.artifact-comparison{grid-template-columns:1fr}.speech.inspection{max-height:85dvh}.artifact-card{padding:8px}.artifact-canvas{max-height:185px}.setting-check{gap:5px}.settings-footer button{min-width:120px}.case-menu-actions button{min-height:44px}nav button{font-size:calc(12px * var(--ui-type-scale));flex:none}#objective{font-size:calc(11px * var(--ui-type-scale))}}
+/* Murder case file · same paper, ink and cartographic palette. */
+.murder-book .tabs{flex-wrap:wrap;gap:4px}
+.murder-book .story-status{text-align:right;font:600 13px/1.4 system-ui}
+.murder-book .story-status small{font-weight:400}
+.murder-book .story-search{display:flex;gap:9px;align-items:center;flex-wrap:wrap;font:600 13px system-ui}
+.murder-book .story-search input{margin:0;min-width:180px;flex:1}
+.murder-book .story-hint,.murder-book .record-meta{font:13px/1.55 system-ui;color:#675c4b}
+.murder-book .record h3{font-size:16px;margin:6px 0}
+.murder-book .story-exact{white-space:pre-wrap;overflow-wrap:anywhere}
+.murder-book .story-badge{font:600 12px system-ui;color:#31574d;align-self:center}
+.murder-book .story-conclusions,.murder-book .story-record-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.murder-book .story-selection{border-top:1px solid #bda982;padding-top:16px;margin-top:20px}
+.murder-book .story-selection>button{margin-top:12px}
+.murder-book .story-vote{display:grid;gap:14px}
+.murder-book .story-vote>label{display:grid;gap:5px;font:600 14px system-ui}
+.murder-book .story-vote select{width:100%;min-height:44px;margin:0}
+.murder-book .story-vote fieldset{min-width:0;border:1px solid #bda982;border-radius:7px;padding:10px 13px}
+.murder-book .story-proof{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid #bda98255;font:14px/1.4 system-ui}
+.murder-book .story-proof:last-child{border:0}
+.murder-book .story-proof input{width:20px;height:20px;flex:none;margin:0;accent-color:#244f49}
+.murder-book .story-proof small{display:block;white-space:normal;letter-spacing:0;color:inherit;margin-top:5px}
+.murder-book .story-review{border-left:4px solid #bd743b;background:#f1e4c5;padding:13px}
+.murder-book button:focus-visible,.murder-book input:focus-visible,.murder-book select:focus-visible{outline:3px solid #996625;outline-offset:2px}
+.reconstruction-workspace{min-width:0;max-height:unset}
+@media(max-width:680px){.murder-book .story-conclusions,.murder-book .story-record-list{grid-template-columns:1fr}.murder-book .tabs button,.murder-book .record button,.murder-book footer button{min-height:44px}.murder-book .story-status{text-align:left}.murder-book .story-search input{min-width:100%}.murder-book footer{flex-wrap:wrap}.murder-book footer button:last-child{margin-left:0}}
+
+/* Physical evidence: transform a readable reconstruction, never fabricate
+   photographs or unread portions of an authored record. */
+.story-inspection .artifact-card{max-width:780px;margin:auto;width:100%;box-sizing:border-box}
+.story-paper-well{min-height:190px;max-height:42dvh;overflow:auto;display:grid;place-items:center;background:#1a3538;padding:16px;touch-action:pan-y;border-radius:7px;cursor:grab;overscroll-behavior:contain}
+.story-paper-well:active{cursor:grabbing}
+.story-paper{width:min(100%,540px);transform-origin:center;box-shadow:0 9px 20px #0007;transition:transform 100ms ease;box-sizing:border-box}
+.story-paper-face{background:#f4e8c8;color:#33261e;border:4px double #a88d59;padding:15px 19px;min-height:154px;box-sizing:border-box}
+.story-paper-face[hidden]{display:none!important}.story-paper-face small{display:block;color:#65513d;letter-spacing:.11em;font:600 11px/1.4 system-ui;text-transform:uppercase}
+.story-paper-face b{display:block;font:700 22px/1.35 Georgia;margin:14px 0}.story-paper-face>span{font:13px system-ui;color:#604b34}
+.story-paper-face h3{margin:7px 0 12px!important;font:700 19px Georgia!important}
+.story-paper-row{display:grid;grid-template-columns:minmax(75px,1fr) minmax(0,2fr);gap:9px;padding:7px 0;border-top:1px solid #a88d5966;font:13px/1.4 system-ui;overflow-wrap:anywhere}
+.story-paper-row strong{font-weight:600}.story-inspection .artifact-detail{line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.story-observation-question{width:100%;font-weight:600;margin:5px 0 3px}
+@media(max-width:620px){.story-paper-well{padding:9px;min-height:160px;max-height:33dvh}.story-paper-face{padding:10px;min-height:138px}.story-paper-row{font-size:12px;grid-template-columns:1fr 1.8fr}.story-inspection .artifact-controls button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.story-paper{transition:none}}
+
 </style><script type="importmap">{"imports":{"three":"/three.module.js"}}</script></head>
 <body><canvas id="world"></canvas><div id="tint" class="game"></div><div id="impact"></div><div id="markers"></div>
 <header class="glass lobby"><svg width="47" height="49" viewBox="0 0 50 50" stroke="#ffd377" stroke-width="4" fill="none"><circle cx="19" cy="19" r="15"/><path d="M30 30L46 46" stroke-width="7"/><path d="M10 20L19 12L28 20M14 19V26H24V19" stroke-width="2"/></svg><div><small>Lantern Quay</small><h1>After Hours</h1></div></header>
@@ -242,7 +331,7 @@ dialog.map{width:min(1110px,96vw);background:#ead8ae;border:1px solid #b29a6d;pa
   <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0" />
   <path d="M16 17h4" />
   <path d="M4 13h4" />
-</svg>Play solo</button><p id="local-mode" style="font-size:12px;line-height:1.45;margin:8px 0 0">Local solo preview · progress and notes save in this browser. Online co-op and cross-device sync are not available yet.</p></div></section>
+</svg>Play solo</button><p id="local-mode" style="font-size:12px;line-height:1.45;margin:8px 0 0">Solo investigation · progress and notes save in this browser. Online duo is not enabled yet.</p></div></section>
 <header class="glass game"><div><small id="location"></small><div id="meta"></div><div id="counts"></div><div class="case-track"><div class="case-meta-line"><span id="caseprogress"></span><span id="score">0 pts</span></div><button id="objective" type="button" aria-label="Open current case objective"></button></div></div></header>
 <nav class="game glass"><button id="code"></button><button id="map">Map</button><button id="radio">Radio</button><button id="deduce">Deduce</button><button id="journal" class="hot"><svg class="ico notebook-pen" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
   width="24"
@@ -291,6 +380,8 @@ dialog.map{width:min(1110px,96vw);background:#ead8ae;border:1px solid #b29a6d;pa
 <div hidden aria-hidden="true" id="life"><div id="sky"><i id="sun"></i></div><small id="clock"></small><progress max="100" value="90" id="energy"></progress><progress max="100" value="85" id="wash"></progress></div>
 <aside class="game" id="minimap"><button class="mini-map-button" id="minimap-open" aria-label="Open town map"><canvas id="minimap-canvas" width="192" height="192" aria-hidden="true"></canvas></button><span id="waypoint-label">Town map</span></aside>
 <div id="tips" class="game glass">WASD　Move / Drive　 ·　 Shift　Run　 ·　 E　Interact / Park　 ·　 M　Map</div>
+<aside id="coach" class="game glass" hidden><div role="status" aria-live="polite" aria-atomic="true"><small>Investigation guide</small><strong id="coach-title"></strong><p id="coach-text"></p></div><button id="coach-skip" type="button">Skip guide</button></aside>
+<div id="audio-caption" aria-hidden="true" hidden></div><div id="caption-live" class="sr-only" role="status" aria-live="polite"></div>
 <div id="joy" class="game"><div></div></div><button id="act" hidden></button><div id="toast" role="status"></div><p id="local-status" role="alert" hidden style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:110;background:#fde1ae;color:#3b2921;max-width:min(90vw,520px);padding:12px;border-radius:10px"></p>
 <dialog id="panel"><button id="close">Close</button><section id="page"></section><p id="error" role="alert"></p></dialog>
 <script type="module" src="/client.js"></script></body></html>

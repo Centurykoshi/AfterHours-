@@ -10,6 +10,16 @@ const noteDigest=async text=>Array.from(new Uint8Array(await crypto.subtle.diges
 // The clues stay server-only and retain their original seat, ordering and
 // physical object identity. The optional interview never changes a solution.
 function clueSpot(j,seat,k){return ((k+j)%3)*4+(seat*2+Math.floor(k/3)+j)%4}
+// Date metadata records actual accepted server actions, never the fictional
+// chronology and never estimated backward for pre-upgrade room saves.
+const validTime=at=>Number.isSafeInteger(at)&&at>0
+function spotMeta(r,j,id){
+ const m=r.foundMeta?.[j]?.[id]
+ return m&&validTime(m.at)&&(m.by===0||m.by===1)?{foundAt:m.at,foundBy:m.by}:{}
+}
+function witnessTimes(status){
+ return {...(status?.heard&&validTime(status.heardAt)?{heardAt:status.heardAt}:{}),...(status?.challenged&&validTime(status.challengedAt)?{challengedAt:status.challengedAt}:{})}
+}
 function spots(r,i,j){
  const result=[]
  books[r.id].acts[j].clues.forEach((lines,seat)=>{
@@ -18,7 +28,7 @@ function spots(r,i,j){
  for(let k=0;k<n;k++){
  const id=clueSpot(j,seat,k)
  const found=j<r.index||r.solved||!!r.found?.includes(id)
- result.push({id,seat,found,lines:found?lines.filter((_,a)=>a%n===k):[]})
+ result.push({id,seat,found,lines:found?lines.filter((_,a)=>a%n===k):[],...(found?spotMeta(r,j,id):{})})
  }
  })
  return result
@@ -33,7 +43,7 @@ function foundEvidence(r,i,j){
   const n=Math.min(6,lines.length)
   lines.forEach((label,ix)=>{
    const spot=clueSpot(j,seat,ix%n)
-   if(j<r.index||r.solved||r.found?.includes(spot))found.push({id:`${seat}:${ix}`,label,spot,seat})
+   if(j<r.index||r.solved||r.found?.includes(spot))found.push({id:`${seat}:${ix}`,label,spot,seat,...spotMeta(r,j,spot)})
   })
  })
  return found
@@ -42,14 +52,14 @@ function interviewView(r,i,j){
  const active=j===r.index&&!r.solved,available=topics(r,j)
  const visible=available.filter(t=>accessible(r,i,t)).map(t=>{
   const status=topicStatus(r,j,t.id),heard=!!status?.heard,challenged=!!status?.challenged
-  return {id:t.id,venue:t.venue,title:t.title,host:t.host,seat:t.seat,heard,challenged,active,
+  return {id:t.id,venue:t.venue,title:t.title,host:t.host,seat:t.seat,heard,challenged,active,...witnessTimes(status),
    ...(heard?{claim:t.claim,followup:t.followup}:{}),
    ...(challenged?{correction:t.correction}:{}),
    ...(heard&&!challenged&&active?{evidenceOptions:foundEvidence(r,i,j)}:{evidenceOptions:[]})}
  })
  // Only the status of a partner's successful cross-check is shared. Their
  // private clue text, claim, correction and target remain private.
- const corroborated=available.filter(t=>topicStatus(r,j,t.id)?.challenged&& !accessible(r,i,t)).map(t=>({id:t.id,title:t.title,venue:t.venue,seat:t.seat}))
+ const corroborated=available.filter(t=>topicStatus(r,j,t.id)?.challenged&& !accessible(r,i,t)).map(t=>{const at=topicStatus(r,j,t.id)?.challengedAt;return {id:t.id,title:t.title,venue:t.venue,seat:t.seat,...(validTime(at)?{challengedAt:at}:{})}})
  return {interviews:visible,corroborated}
 }
 function choices(b,a,j){
@@ -61,6 +71,7 @@ function choices(b,a,j){
  return a.answers.map((xs,k)=>({count:xs.length,options:[...new Set([...xs,...(j===3&&extras[books.indexOf(b)]?extras[books.indexOf(b)][k]:xs.every(x=>b.cast.includes(x))?b.cast:[])])].sort()}))
 }
 function view(r,i,version){
+ if(r.caseMode===MURDER_MODE)return murderView(r,i,version)
  const b=books[r.id]
  const pages=b.acts.slice(0,r.index+1).map((a,j)=>({
    choices:choices(b,a,j),name:a.name,scene:a.scene,rules:a.rules,fun:a.fun,fields:a.fields,
@@ -73,11 +84,12 @@ function view(r,i,version){
 }
 async function processAction(db,m){
  const now=Date.now()
- if(m.type==='menu')return {type:'menu',cases:books.map(({title,hook})=>({title,hook}))}
- if(m.type==='create'&&Number.isInteger(m.id)&&books[m.id]){
+ if(m.type==='menu')return {type:'menu',cases:[...books.map(({title,hook})=>({title,hook})),{id:murderCase.id,title:murderCase.title,hook:murderCase.hook,mode:'murder',featured:true}]}
+ if(m.type==='create'&&Number.isInteger(m.id)&&(books[m.id]||m.id===murderCase.id)){
   await db.prepare('DELETE FROM rooms WHERE expires < ?').bind(now).run()
   const code=key().slice(0,6).toUpperCase()
   const r={born:now,points:0,avatar:m.avatar===1?1:0,id:m.id,code,solo:m.solo===true,index:0,keys:[key()],ready:[false,false],solved:false,hints:0,notes:[]}
+  if(m.id===murderCase.id){r.caseMode=MURDER_MODE;r.storyState=murderInitial()}
   await db.prepare('INSERT INTO rooms VALUES (?,?,0,?)').bind(code,JSON.stringify(r),now+ttl).run()
   return view(r,0,0)
  }
@@ -119,8 +131,13 @@ async function processAction(db,m){
   else if(m.type==='join'||m.index!==r.index||m.type==='sync')return view(r,i,v)
   else if(m.type==='walk'&&Array.isArray(m.pos)&&[4,5].includes(m.pos.length)&&m.pos.every(x=>Number.isFinite(x)&&Math.abs(x)<240)){
    r.pos??=[null,null];r.pos[i]=m.pos
+  }else if(r.caseMode===MURDER_MODE){
+   const result=applyMurderAction(r,i,m)
+   if(result.error)return fail(result.error)
+   if(!result.changed)return view(r,i,v)
   }else if(m.type==='find'&&spots(r,i,r.index).some(s=>s.id===m.spot&&!s.found)){
    r.found??=[];r.found.push(m.spot);r.points=(r.points||0)+5
+   r.foundMeta??={};r.foundMeta[r.index]??={};r.foundMeta[r.index][m.spot]={at:Date.now(),by:i}
   }else if(m.type==='interview'||m.type==='challenge'){
    if(r.solved||typeof m.topic!=='string'||m.topic.length>60)return fail('This interview is not available.')
    const t=topics(r,r.index).find(t=>t.id===m.topic&&accessible(r,i,t))
@@ -135,7 +152,7 @@ async function processAction(db,m){
     if(!e||e.seat!==t.seat||e.id!==`${t.seat}:${t.evidenceLine}`)return fail('That record does not directly resolve this statement. Compare the details and try another piece of evidence.')
    }
    r.interviews??={};r.interviews[r.index]??={}
-   r.interviews[r.index][t.id]={heard:true,challenged:m.type==='challenge'}
+   r.interviews[r.index][t.id]=m.type==='interview'?{heard:true,challenged:false,heardAt:Date.now()}:{...prior,heard:true,challenged:true,challengedAt:Date.now()}
    if(m.type==='challenge')r.points=(r.points||0)+15
   }else if(m.type==='hint'&&!r.solved&&m.count===r.hints)r.hints=Math.min(3,r.hints+1)
   else if(m.type==='answer'&&!r.solved){

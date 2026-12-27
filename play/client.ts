@@ -6,11 +6,145 @@ import {lighting,repair,start,update,place,mapData,travel,life} from './world.js
 const $=(s:string)=>document.getElementById(s) as any
 const panel=$('panel'),current=()=>room.pages.at(-1)
 let room,avatar=0,timer,pending=null,mode='',busy=false
+// These preferences change only the native HTML interface, not world
+// graphics, physics or audio levels. Stored locally and applied on load.
+const defaultAccess={scale:100,contrast:false,captions:false}
+function parseAccessPrefs(value){
+ return {scale:[100,115,130].includes(value?.scale)?value.scale:100,contrast:value?.contrast===true,captions:value?.captions===true}
+}
+let accessPrefs={...defaultAccess},captionTimer,lastCue='',lastCueAt=0
+try{accessPrefs=parseAccessPrefs(JSON.parse(localStorage['quay.accessibility']||'null'))}catch{}
+function clearCaption(){
+ clearTimeout(captionTimer);const el=$('audio-caption'),live=$('caption-live')
+ if(el){el.hidden=true;el.textContent=''}if(live)live.textContent=''
+}
+function applyAccessPrefs(){
+ const root=document.documentElement
+ root.dataset.uiScale=String(accessPrefs.scale)
+ root.dataset.highContrast=String(accessPrefs.contrast)
+ root.style.setProperty('--ui-type-scale',String(accessPrefs.scale/100))
+ if(!accessPrefs.captions)clearCaption()
+}
+function setAccessPrefs(value){
+ accessPrefs=parseAccessPrefs(value);try{localStorage['quay.accessibility']=JSON.stringify(accessPrefs)}catch{}
+ applyAccessPrefs()
+}
+const cueLabels={door:'Door opens or closes',find:'Item or evidence recorded',solve:'Deduction confirmed',paper:'Journal page rustles',crash:'Vehicle collision',glass:'Collision · Glass breaks'}
+function showCue(kind){
+ if(document.hidden||!accessPrefs.captions||!cueLabels[kind])return false
+ const now=Date.now()
+ if(lastCue===kind&&now-lastCueAt<550)return false
+ lastCue=kind;lastCueAt=now
+ const el=$('audio-caption'),live=$('caption-live')
+ if(!el||!live)return false
+ clearTimeout(captionTimer);el.textContent='[ '+cueLabels[kind]+' ]';el.hidden=false;live.textContent=cueLabels[kind]
+ captionTimer=setTimeout(()=>clearCaption(),2400);return true
+}
+document.addEventListener('quay:cue',e=>showCue(e.detail))
+applyAccessPrefs()
+
+// First-room guide advances only from actual room state and local evidence
+// actions. Skip/replay changes the tutorial, never the mystery or progress.
+let guide=null,guidePaint=''
+const guideKey=r=>'quay.guide:'+r.code+':'+r.seat
+const guideSeenKey='quay.first-room-guide.v1'
+function guideScope(r){return r.code+':'+r.seat+':'+r.pages.length}
+function persistGuide(r){
+ try{sessionStorage[guideKey(r)]=JSON.stringify(guide)}catch{}
+}
+function tutorialStart(r,replay=false,resume=false){
+ if(!r)return false
+ const scope=guideScope(r)
+ if(!replay){
+ try{const stored=JSON.parse(sessionStorage[guideKey(r)]||'null')
+ if(stored&&stored.scope===scope&&stored.active===true&&(!localStorage[guideSeenKey]||stored.manual===true)){
+ guide={scope,active:true,manual:stored.manual===true,journalOpened:stored.journalOpened===true,reviewBaseline:typeof stored.reviewBaseline==='string'?stored.reviewBaseline:''};guidePaint='';return true
+ }
+ if(resume||r.pages.length!==1||r.pages.at(-1).answers||localStorage[guideSeenKey])return false
+ }catch{if(resume||r.pages.length!==1||r.pages.at(-1).answers)return false}
+ }
+ guide={scope,active:true,manual:replay,journalOpened:false,reviewBaseline:''};guidePaint='';persistGuide(r);return true
+}
+function tutorialActive(r=room){return !!r&&guide?.active===true&&guide.scope===guideScope(r)}
+function tutorialStop(r,reason='skipped'){
+ if(!r)return
+ if(guide)guide.active=false
+ try{localStorage[guideSeenKey]=reason}catch{}
+ persistGuide(r);guidePaint=''
+ const card=$('coach'),inside=$('coach-inline')
+ if(card)card.hidden=true;if(inside)inside.hidden=true
+}
+function guideReviewSnapshot(r){
+ if(r.story){const s=readStoryUi(r);return JSON.stringify([...s.pins].sort().concat('|',[...s.checked].sort()))}
+ const found=new Set(r.pages.at(-1).spots.filter(s=>s.found).map(s=>s.id))
+ let local
+ try{local=typeof readJournalState==='function'?readJournalState(r):JSON.parse(sessionStorage['book'+r.code+'-'+r.seat+'-'+r.pages.length]||'null')}catch{}
+ const pick=a=>Array.isArray(a)?[...new Set(a.filter(id=>found.has(id)))].sort((a,b)=>a-b):[]
+ return JSON.stringify([pick(local?.pins),pick(local?.checked)])
+}
+function tutorialOpenedJournal(r){
+ if(!tutorialActive(r)||guide.journalOpened||!(r.story?r.story.records.length:r.pages.at(-1).spots.some(s=>s.found)))return
+ guide.journalOpened=true;guide.reviewBaseline=guideReviewSnapshot(r);persistGuide(r)
+}
+function guideStage(r,area){
+ if(!tutorialActive(r))return null
+ const a=r.pages.at(-1)
+ if(r.story){if(r.story.closed)return {kind:'advanced'}
+ if(!r.story.records.length){const at=r.story.resources.find(e=>!e.collected&&storyLocation(r,e.location)?.area===area);return at?{kind:'inspect',title:'Examine the scene',body:'Approach a marked source and use E / Interact. Examine its real details, then record the relevant observation.'}:{kind:'walk',title:'Follow your first lead',body:'Use the Case file to travel to the actual entrance. Enter the venue and follow its room doors.'}}
+ if(!guide.journalOpened)return {kind:'journal',title:'Open your evidence file',body:'Your first source is filed. Open Journal → Evidence.'}
+ if(guideReviewSnapshot(r)!==guide.reviewBaseline)return {kind:'done'}
+ return {kind:'review',title:'Review or pin a clue',body:'In Journal → Evidence, choose Pin or Mark reviewed on a filed source.'}}
+ if(a.answers)return {kind:'advanced'}
+ if(!a.spots.some(s=>s.found)){
+ const local=a.spots.find(s=>!s.found&&Math.floor(s.id/4)===area)
+ return local?{kind:'inspect',title:'Inspect a marked object',body:'Approach an object in the scene and use E / Interact. If a record opens, examine it and choose its actual transcription.'}:
+ {kind:'walk',title:'Follow your first lead',body:'Click a gold ◆ case-house marker or walk with WASD / the touch joystick. Use E / Interact to enter, or Map to travel.'}
+ }
+ if(!guide.journalOpened)return {kind:'journal',title:'Open your evidence file',body:'You have filed a real clue. Open Journal → Evidence to review the record.'}
+ if(guideReviewSnapshot(r)!==guide.reviewBaseline)return {kind:'done'}
+ return {kind:'review',title:'Review or pin a clue',body:'In Journal → Evidence, choose Pin or Mark reviewed on a found record. These are your private investigation notes.'}
+}
+function updateTutorial(){
+ if(!room||!guide?.active)return
+ if(!tutorialActive(room)){tutorialStop(room,'advanced');return}
+ if(document.hidden)return
+ const d=mapData(),next=guideStage(room,d.area)
+ if(!next)return
+ if(next.kind==='done'||next.kind==='advanced'){
+ tutorialStop(room,next.kind==='done'?'completed':'advanced')
+ if(next.kind==='done')tell('Guide complete · Continue the investigation.')
+ return
+ }
+ const card=$('coach');if(!card)return
+ if(guidePaint!==next.kind+next.body){guidePaint=next.kind+next.body;$('coach-title').textContent=next.title;$('coach-text').textContent=next.body}
+ card.hidden=false
+}
+function tutorialInline(r){
+ if(!tutorialActive(r)||!r.pages.at(-1).spots.some(s=>s.found))return ''
+ if(typeof readJournalState==='function'&&readJournalState(r).prefs?.section!=='Evidence')return ''
+ tutorialOpenedJournal(r)
+ return '<section class="coach-inline" id="coach-inline"><div><small>Investigation guide</small><strong>Review your acquired record</strong><p>Choose Pin or Mark reviewed on a found clue. You can change that decision anytime.</p></div><button id="coach-skip-inline" type="button">Skip guide</button></section>'
+}
+function replayHelp(){
+ if(room){tutorialStart(room,true);panel.close();updateTutorial()}
+ else{try{localStorage.removeItem(guideSeenKey)}catch{};tell('Guide will show in your next new case.');panel.close()}
+}
+function settings(){
+ show('settings','<small>After Hours · Preferences</small><h2>Accessibility & help</h2><section class="setting-group"><h3>Interface size</h3><label for="ui-scale">Reading and control text</label><select id="ui-scale"><option value="100">Standard · 100%</option><option value="115">Larger · 115%</option><option value="130">Large · 130%</option></select><p>Game camera and map geometry stay unchanged.</p></section><section class="setting-group"><label class="setting-check"><span><b>High contrast interface</b><small>Stronger panels, text and focus indicators</small></span><input type="checkbox" id="ui-contrast"></label><label class="setting-check"><span><b>Nonverbal captions</b><small>Door, evidence, journal and collision cues; works muted</small></span><input type="checkbox" id="ui-captions"></label></section><section class="setting-group"><h3>First-room guide</h3><p>Step-by-step help follows the actual clue and journal actions. Replay without losing the case.</p><button id="settings-replay">'+(room?'Replay guide':'Show guide next case')+'</button></section><div class="settings-footer"><button id="settings-reset">Restore defaults</button><button id="settings-done" class="hot">Done</button></div><p id="settings-saved" role="status"></p>')
+ const controls=()=>{
+ $('ui-scale').value=String(accessPrefs.scale);$('ui-contrast').checked=accessPrefs.contrast;$('ui-captions').checked=accessPrefs.captions
+ }
+ const changed=()=>{setAccessPrefs({scale:Number($('ui-scale').value),contrast:$('ui-contrast').checked,captions:$('ui-captions').checked});$('settings-saved').textContent='Preferences updated.'}
+ controls();$('ui-scale').onchange=changed;$('ui-contrast').onchange=changed;$('ui-captions').onchange=changed
+ $('settings-reset').onclick=()=>{setAccessPrefs(defaultAccess);controls();$('settings-saved').textContent='Default preferences restored.'}
+ $('settings-replay').onclick=replayHelp;$('settings-done').onclick=()=>panel.close()
+}
 function tell(text){
  clearTimeout(timer);$('toast').textContent=text
  timer=setTimeout(()=>$('toast').textContent='',4500)
 }
 function show(kind,html){
+ if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}
  const wasOpen=panel.open,oldMode=mode
  panel.className=kind;mode=kind;$('error').textContent='';$('page').innerHTML=html
  const heading=$('page').querySelector('h2,h3,.speaker')
@@ -21,9 +155,10 @@ function show(kind,html){
  panel.scrollTop=0
 }
 $('close').onclick=()=>panel.close()
-panel.onclose=()=>{if(!panel.open)mode=''}
+panel.onclose=()=>{if(!panel.open){mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
 panel.onclick=e=>{if(e.target===panel&&e.clientX<panel.getBoundingClientRect().left)panel.close()}
-const unlocked=i=>!i||localStorage['solved'+i]==='1'||localStorage['solved'+(i-1)]==='1'
+// Every authored case is available independently. Solved markers are history, not admission.
+const unlocked=i=>Number.isInteger(i)&&i>=0&&i<$('cases').length
 let draft=[],draftAct=-1,extra=0
 function speech(name,line,opts=[]){
  // Keep the real game visible behind a lower conversation card. Only the
@@ -104,6 +239,8 @@ function showInterviewEvidence(id){
 }
 
 function interact(kind,r){
+ if(kind==='murder-examine'){if(room?.story&&r?.recordId)return send('murder-examine',r);return}
+
  if(kind==='travelBlocked'){tell('No clear destination nearby. Try a different entrance or street.');return}
  if(kind==='blockedVehicle'){tell('No room to enter or exit here. Move to a clear side of the vehicle.');return}
  if(kind==='damage'){tell('Windshield shattered · Visit Motor Works on the map for repairs.');return}
@@ -118,11 +255,11 @@ function interact(kind,r){
  const prize=()=>{if(!sessionStorage[key]){sessionStorage[key]='1';extra+=5;sessionStorage['bonus'+room.code]=extra;points();fx('find')}}
  if(kind==='pet'){
  const cat=r.kind==='cat'
- speech(r.name+' · '+r.kind,cat?'The cat blinks slowly and nudges your hand.':'A wagging tail. A muddy paw. A clear invitation.',[['Pet '+r.name,()=>{prize();speech(r.name,cat?'A warm purr. '+r.name+' rolls onto the pavement.':'You scratch behind both ears. '+r.name+' leans against your knee.')}],['Follow tracks',()=>speech(r.name,tip?'Paw prints lead toward '+where[0]+'.':'The trail goes cold. Time to compare clues.')]]);return
+ speech(r.name+' · '+r.kind,cat?'The cat blinks slowly and nudges your hand.':'A wagging tail. A muddy paw. A clear invitation.',[['Pet '+r.name,()=>{prize();speech(r.name,cat?'A warm purr. '+r.name+' rolls onto the pavement.':'You scratch behind both ears. '+r.name+' leans against your knee.')}],['Follow tracks',()=>speech(r.name,'Look closely at the area and check anything out of place. The tracks are not a verified clue.')]]);return
  }
  const greetings=['I was opening the shop when I saw the lights. You’re the detective, right?','Keep off the grass by the pond. I lost a shoe in there last week.','You just missed the last bus. Lucky you brought wheels.','The lamps come on at dusk. You can see the street reflected in the water.','I know that look. You’re working on '+room.title+', aren’t you?','I heard the radio host asking about you. Have you got a minute?']
  speech(r.name,greetings[r.k%6],[['Ask for a lead',()=>{
- prize();speech(r.name,tip?'Your case file points to '+where[0]+'. Check the '+where[1].toLowerCase()+'. I wasn’t a direct witness.':'You’ve gathered your marked evidence. Compare the records before making a theory.',[['Present theory',deduce],['My journal',journal]])
+ prize();speech(r.name,tip?'I wasn’t a direct witness. Look for independent records and compare their details before drawing a conclusion.':'You’ve gathered your marked evidence. Compare the records before making a theory.',[['Present theory',deduce],['My journal',journal]])
  }],...((a.interviews||[]).some(t=>t.active&&!t.challenged)?[['Witness leads',interviewLeads]]:[]),['The missing bell',()=>witness(r)],['Ask about town',()=>speech(r.name,['Your house is a block south of the crossroads. Blue roof with flower pots.','Your red car has two little lights on the roof. The others belong to neighbours.','Open the map and pick a place to travel there.','The radio host keeps asking about a bicycle. Try pressing R.'][r.k%4])],['Present theory',deduce]])
 }
 function result(){
@@ -130,10 +267,11 @@ function result(){
  speech((done?'Case closed':'Correct deduction')+' · '+(room.points+extra)+' pts',a.reveal,[[done?'Back to cases':room.ready[room.seat]?'Waiting for partner':'Next act',()=>done?quit():send('next')],['See proof',()=>{tab=5;query='';filter='All';journal()}]])
 }
 function deduce(){
+ if(room?.story)return openStorySection(room.story.closed?'Resolution':'Accuse')
  const a=current(),clue=a.spots.find(s=>!s.found)
  if(a.answers)return result()
  if(clue||room.otherLeft||!room.solo&&!room.online)return speech('Case desk',
- clue?'Search '+place(room.id,clue.id)+' before making your deduction.':!room.online&&!room.solo?'Your partner has not joined yet. Share the room code to open their case file.':'Your partner is still looking for evidence. Compare your own findings or share a note.',
+ clue?'There are still unfiled observations. Explore the case locations and compare independent records before making your deduction.':!room.online&&!room.solo?'Your partner has not joined yet. Share the room code to open their case file.':'Your partner is still looking for evidence. Compare your own findings or share a note.',
  [['Map',map],['Review clues',()=>{tab=1;journal()}],...(!room.solo&&!room.online?[['Copy room code',()=>$('code').click()]]:[])])
  if(draftAct!==room.pages.length){draftAct=room.pages.length;draft=a.fields.map(()=>[])}
  const i=a.choices.findIndex((c,j)=>draft[j].length<c.count),opts=[]
@@ -163,7 +301,7 @@ let mapPaper,waypoint=null,waypointRoom='',mapChoice=null,liveMap=null
 const clampMap=(v,limit)=>Math.max(-limit,Math.min(limit,v))
 function townPosition(d,area,x,z){
  if(area===-1)return {x,z,inside:false}
- const venue=venues.find(v=>v.id===area),at=venue?[venue.x,venue.z]:area===3?d.home:d.houses[area]
+ const storyLoc=room?.story?.locations.find(l=>l.area===area),venue=venues.find(v=>v.id===(storyLoc?.parentArea??area)),at=venue?[venue.x,venue.z]:area===3?d.home:d.houses[area]
  // Interiors use a local coordinate system. Mark the actual exterior door,
  // never plot an interior's local x/z as a false town position.
  return at?{x:at[0],z:at[1]+4.15,inside:true,area}:null
@@ -190,7 +328,9 @@ function setWaypoint(w){
 }
 function navigationPins(d,a){
  const pins=[]
- d.houses.forEach(([x,z],i)=>{
+ if(room?.story){
+ for(const l of room.story.locations){const p=storyDestination(room,l);if(p){p.kind='case';p.detail+=' · Known investigation location';pins.push(p)}}
+ }else d.houses.forEach(([x,z],i)=>{
  const spots=a.spots.filter(s=>Math.floor(s.id/4)===i),left=spots.filter(s=>!s.found).length
  pins.push({id:'case-'+i,kind:left?'lead':'case',label:d.names[i],detail:left?left+' evidence locations left':spots.length?'Evidence complete':'Case location',x,z:z+4.15})
  })
@@ -342,10 +482,12 @@ function map(){
 $('map').onclick=map;$('minimap-open').onclick=map;$('deduce').onclick=deduce
 $('radio').onclick=()=>{tune();tell('Lantern Quay FM · Tap Radio to toggle')}
 
-function quit(){if(room?.solo&&!(room.pages.length===4&&current().answers))sessionStorage['resume'+room.id]=sessionStorage.quay;sessionStorage.removeItem('quay');location.reload()}
+function quit(){if(room?.solo&&!(room.story?room.story.closed:room.pages.length===4&&current().answers))sessionStorage['resume'+room.id]=sessionStorage.quay;sessionStorage.removeItem('quay');location.reload()}
 $('leave').onclick=()=>{
- show('exit','<h2>Return to the quay?</h2><p>Your solo case, journal and town progress are saved in this browser. No cloud or online co-op in this preview.</p><button id="quit">Leave case</button>')
- $('quit').onclick=quit
+ show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
+ $('menu-resume').onclick=()=>panel.close();$('menu-settings').onclick=settings;$('menu-replay').onclick=replayHelp
+ $('menu-leave').onclick=()=>{show('exit','<h2>Return to the quay?</h2><p>Your solo progress and case notes are saved in this browser. No online play in this release.</p><button id="cancel-leave">Stay in case</button> <button id="quit">Leave case</button>');$('quit').onclick=quit;$('cancel-leave').onclick=()=>$('leave').click()}
+
 }
 $('code').hidden=true
 ;['mira','arjun'].forEach((id,i)=>$(id).onclick=()=>{avatar=i;$('mira').classList.toggle('chosen',!i);$('arjun').classList.toggle('chosen',!!i)})
@@ -355,20 +497,25 @@ $('solo').onclick=async()=>{
  if(raw){storageNotice('This saved case pointer is damaged. It was not erased.');return}
  if($('cases').length&&unlocked($('cases').selectedIndex))await send('create',{id:$('cases').selectedIndex,avatar,solo:true})
 }
-async function send(type,props={}){
+async function send(type,props={},rawResponse=false){
+ const examineOrigin=type==='murder-examine'?room:null
  const silent=['sync','walk'].includes(type)
- if(!silent&&busy)return false
- const msg=JSON.stringify({type,index:(room?.pages.length||0)-1,...room&&{code:room.code,key:room.key,version:room.version},...props})
+ if(!silent&&busy)return rawResponse?{type:'error',message:'Wait for current action'}:false
+ const msg={type,index:(room?.pages.length||0)-1,...room&&{code:room.code,key:room.key,version:room.version},...props}
  if(!silent)busy=true
- try{
- const payload=await localAction(JSON.parse(msg)),accepted=type==='note'?confirmedNoteReceipt(payload,props.noteId):payload.type!=='error';receive(payload);return accepted
- }catch{if(!silent){pending=null;tell('Local action could not be saved. Please retry.');if(panel.open)$('error').textContent='Local action could not be saved. Please retry.'}return false}
+ try{const payload=await localAction(msg),accepted=type==='note'?confirmedNoteReceipt(payload,props.noteId):payload.type!=='error';receive(payload);if(examineOrigin&&accepted)openStoryInspection(examineOrigin,payload,props.recordId);return rawResponse?payload:accepted}
+ catch{if(!silent){pending=null;tell('Local action could not be saved. Please retry.');if(panel.open)$('error').textContent='Local action could not be saved. Please retry.'}return rawResponse?{type:'error',message:'Local action could not be saved'}:false}
  finally{if(!silent)busy=false}
 }
 function objective(r){
+ if(r.story){
+ const text=storyNext(r);$('objective').textContent=text;$('objective').title=text+' · Open case file';$('objective').setAttribute('aria-label',text+' · Open case file')
+ $('caseprogress').textContent=r.story.records.length+' filed · '+r.story.conclusions.filter(c=>c.formed).length+' findings'
+ $('objective').onclick=()=>openStorySection('Case');return
+ }
  const a=r.pages.at(-1),lead=a.spots.find(s=>!s.found),found=a.spots.filter(s=>s.found).length
  const text=a.answers?(r.pages.length===4?'Case resolved · read your proof':r.ready[r.seat]?'Theory confirmed · waiting for partner':'Theory confirmed · next act'):
- lead?'Investigate '+place(r.id,lead.id):!r.solo&&!r.online?'Invite your partner':r.otherLeft?'Partner gathering evidence · compare notes':'All evidence filed · build your theory'
+ lead?'Investigate the known case locations':!r.solo&&!r.online?'Invite your partner':r.otherLeft?'Partner gathering evidence · compare notes':'All evidence filed · build your theory'
  if($('objective').textContent!==text)$('objective').textContent=text
  $('objective').title='Open case brief: '+text
  $('objective').setAttribute('aria-label',text+' · Open case brief')
@@ -379,18 +526,20 @@ function objective(r){
 function receive(r){
  if(r.type==='menu'){
  const list=$('cases')
+ storyMenuIndex=r.cases.findIndex(c=>c.id===9||c.title==='The Light Left On')
  list.replaceChildren(...r.cases.map(c=>new Option(c.title)))
  list.onchange=()=>{
  const i=list.selectedIndex
  $('pitch').textContent=r.cases[i].hook
- $('number').textContent='Case 0'+(i+1)+' / 09'+(localStorage['solved'+i]?' · Closed':'')
+ $('number').textContent=(i===storyMenuIndex?'Featured murder investigation':'Case 0'+(i+1)+' / 09')+(localStorage['solved'+i]?' · Closed':'')
  $('title').textContent=r.cases[i].title
  $('solo').disabled=!unlocked(i)
  if(unlocked(i))$('solo').lastChild.textContent=sessionStorage['resume'+i]?'Resume':'Play solo'
- if(!unlocked(i))$('number').textContent='Locked · Solve case 0'+i
  localStorage.caseIndex=i
  }
- list.selectedIndex=unlocked(Number(localStorage.caseIndex))?Number(localStorage.caseIndex):0
+ const savedIndex=Number(localStorage.caseIndex)
+ list.selectedIndex=storyMenuIndex>=0&&!localStorage['quay.featured.murder-v1']?storyMenuIndex:Number.isInteger(savedIndex)&&savedIndex>=0&&savedIndex<list.length&&unlocked(savedIndex)?savedIndex:0
+ if(storyMenuIndex>=0)localStorage['quay.featured.murder-v1']='1'
  for(const [id,step] of [['back',-1],['forward',1]] as const)$(id).onclick=()=>{list.selectedIndex=(list.selectedIndex+step+list.length)%list.length;list.onchange();fx('paper')}
  list.onchange();return
  }
@@ -410,10 +559,21 @@ function receive(r){
  sessionStorage.quay=JSON.stringify({key:r.key,code:r.code})
  document.body.className='playing';panel.close()
  $('code').hidden=r.solo;$('code').textContent='Room '+r.code
+ tutorialStart(r,false,wasResume)
  }
- $('meta').textContent=r.title+' · '+r.pages.length+'/4'
- $('counts').textContent=(r.avatar?'Century':'Punno')+' · '+r.role+(r.solo?'':!r.online?' · Waiting for partner':' · Partner '+(r.partner?.[0]>=0?(r.partner[0]===3?'at Home':'in '+(venues[r.partner[0]-4]?.name||place(r.id,r.partner[0]*4)).split(' · ')[0]):'outside'))
+ $('meta').textContent=r.title+(r.story?' · Murder investigation':' · '+r.pages.length+'/4')
+ $('counts').textContent=(r.avatar?'Century':'Punno')+' · '+r.role+(r.solo?'':!r.online?' · Waiting for partner':' · Partner '+(r.partner?.[0]>=0?(r.partner[0]===3?'at Home':'in '+(r.story?.locations.find(l=>l.area===r.partner[0])?.title||venues[r.partner[0]-4]?.name||(r.story?'a building':place(r.id,r.partner[0]*4))).split(' · ')[0]):'outside'))
  objective(r)
+ if(r.story){
+ if(r.story.closed&&!old?.story?.closed){localStorage['solved'+r.id]='1';if(old)fx('solve');openStorySection('Resolution')}
+ else if(!old){tell('Follow your case file to the secured crime scene.');if(!wasResume)openStorySection('Case')}
+ else if(mode==='journal'&&panel.open&&(JSON.stringify(r.story)!==JSON.stringify(old.story)||JSON.stringify(r.notes)!==JSON.stringify(old.notes)||r.online!==old.online)){
+ // Note-only updates preserve the user's current input; story changes rebuild the visible file from actual records.
+ if(storySection==='Notes'&&JSON.stringify(r.story)===JSON.stringify(old.story))notes()
+ else murderJournal()
+ }
+ return
+ }
  if(!old||old.pages.length!==r.pages.length){
  panel.close();tell(a.name+' · Search ◆ locations or use Map to explore.')
  if(!wasResume&&!a.answers){tab=0;query='';filter='All';journal()}
@@ -439,7 +599,7 @@ const collected=id=>localStorage['quay.find.'+id]==='1'
 function visit(kind,r){
  const v=r.v||r
  if(kind==='host'){
- const options=[['Browse collection',()=>{tab=3;query=v.name;journal()}],['Ask for a lead',()=>{const clue=current().spots.find(s=>!s.found);speech(v.host,clue?'Last time I saw the inspector she was checking '+place(room.id,clue.id)+'. Try there.':'You’ve searched your locations. Ready to compare notes?',[['Deduce',deduce]])}]]
+ const options=[['Browse collection',()=>{tab=3;query=v.name;journal()}],['Ask for a lead',()=>{const clue=current().spots.find(s=>!s.found);speech(v.host,clue?'I did not see the whole incident. Search the known case locations, then compare independent accounts.':'You’ve searched your locations. Ready to compare notes?',[['Deduce',deduce]])}]]
  for(const t of (current().interviews||[]).filter(t=>t.active&&t.venue===v.id))options.unshift([t.challenged?'Review · '+t.title:(t.heard?'Continue interview · ':'Interview · ')+t.title,()=>openInterview(t.id)])
  if(v.id===6)options.unshift(['Repair windshield',()=>{repair();fx('find');speech(v.host,'New windshield fitted. You’re good to go.')}])
  if(v.id===8)options.unshift(['Play broadcast',()=>tune()])
@@ -513,11 +673,273 @@ function clearConfirmedNote(r,sent){
  storeNoteDraft(r,{text:'',id:null,legacy:null})
  return true
 }
-function notes(){if($('messages'))$('messages').textContent=room.notes.join('\n')||'No case notes yet.'}
+function notes(){if($('messages'))$('messages').textContent=room.notes.join('\n')||'No team messages yet.'}
+// Story UI consumes only the current authenticated projection. No case JSON,
+// answer key, unfiled inspection text, or another seat's private draft.
+let storyMenuIndex=-1,storySection='Case',storyScope='',storyQuery='',storySelectedConclusion='',storyRecordSelection=[],storyVoteDraft={},storyReconstruction=null
+const storyKey=r=>'quay.story-ui:'+r.code+':'+r.seat+':'+r.story.version
+const storySame=r=>room?.code===r.code&&room?.seat===r.seat&&room?.story?.version===r.story.version
+const storyLocation=(r,id)=>r.story.locations.find(l=>l.id===id)
+function storyDestination(r,l){
+ if(!l)return null
+ const v=venues.find(v=>v.id===(l.parentArea??l.area))
+ return v?{id:'story-'+l.id,kind:'lead',label:l.title,detail:l.accessVia?'Enter via '+l.accessVia:'Public venue · '+v.name,x:v.x,z:v.z+4.26}:null
+}
+function storyGo(r,id){
+ if(!storySame(r))return
+ const l=storyLocation(r,id),d=storyDestination(r,l)
+ if(!d){tell('No verified entrance for this location.');return}
+ if(mapData().area===l.area){panel.close();tell('You are already at '+l.title+'. Examine the scene.');return}
+ // Never teleport to a fictitious standalone office: a child room is
+ // reached through its real parent venue and its actual interior door.
+ if(mapData().area===l.parentArea){panel.close();tell('Find the '+l.title+' entrance in '+l.accessVia+'.');return}
+ setWaypoint(d);panel.close()
+ if(travel(d.x,d.z)===false)tell('Entrance is blocked. Follow the marked waypoint.')
+ else tell(l.accessVia?'Enter '+l.accessVia+', then find '+l.title+'.':'Enter '+l.title+' to investigate.')
+}
+const storyCommon=r=>r.story.records.filter(e=>r.solo||e.shared===true)
+function storyPlan(r){
+ const s=r.story,formed=new Set(s.conclusions.filter(c=>c.formed).map(c=>c.id))
+ if(s.closed)return {section:'Resolution',label:'Case closed · review the evidence',action:'Read resolution'}
+ if(s.accusation.requiredProof.every(id=>formed.has(id)))return {section:'Accuse',label:'Review the findings · submit your accusation',action:'Prepare accusation'}
+ const pending=s.resources.find(e=>!e.collected)
+ if(!r.solo&&!r.online&&!pending)return {section:'Case',label:'Invite your partner to open their case file',action:'Copy room code'}
+ if(!r.solo&&s.records.some(e=>e.seat===r.seat&&!e.shared))return {section:'Evidence',label:'Share your filed records with your partner',action:'Share recorded evidence'}
+ // Never make optional unfiled sources mandatory. Once any real records can
+ // be compared, offer the case board as an alternative to further exploration.
+ if(storyCommon(r).length>=2&&s.conclusions.some(c=>!c.formed&&!(c.requires||[]).some(id=>!formed.has(id))))return {section:'Connections',label:'Compare your records · test a connection',action:'Build connections',explore:!!pending}
+ if(pending)return {section:'Places',label:'Explore the known investigation locations',action:'Review known locations',explore:true}
+ return {section:'Connections',label:'Reconstruct the interval · connect the evidence',action:'Build connections'}
+}
+const storyNext=r=>storyPlan(r).label
+function storyTime(value){
+ if(!Number.isFinite(value)||value<=0)return 'Time not recorded'
+ const d=new Date(value);return Number.isNaN(d.valueOf())?'Time not recorded':d.toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'})
+}
+function readStoryUi(r){
+ let state={pins:[],checked:[],pad:''}
+ try{const saved=JSON.parse(sessionStorage[storyKey(r)]||'null')
+ if(saved)state={pins:Array.isArray(saved.pins)?saved.pins:[],checked:Array.isArray(saved.checked)?saved.checked:[],pad:typeof saved.pad==='string'?saved.pad.slice(0,10000):''}
+ }catch{}
+ const known=new Set(r.story.records.map(e=>e.id))
+ state.pins=[...new Set(state.pins.filter(id=>known.has(id)))];state.checked=[...new Set(state.checked.filter(id=>known.has(id)))]
+ return state
+}
+function openStorySection(section){if(storyScope!==storyKey(room)){storyScope=storyKey(room);storySelectedConclusion='';storyRecordSelection=[];storyVoteDraft={...room.story.ownVote}}storySection=section;storyQuery='';murderJournal()}
+async function openStoryReconstruction(r,c){
+ if(!storySame(r)||c.tool!=='access-timeline'||r.story.closed)return
+ speech('Access register · Light table','Use the acquired time records and door strip to reconstruct the access interval. The table records only a confirmed observation.',[['Back to connections',()=>openStorySection('Connections')]])
+ panel.classList.add('deduction','inspection')
+ const host=document.createElement('section');host.id='reconstruction-workspace';host.className='artifact-workspace reconstruction-workspace';$('responses').before(host)
+ host.textContent='Opening the evidence table…'
+ try{
+ const {mountFromMurderRoom}=await import('./case-adapter.mjs')
+ if(!storySame(r)||!host.isConnected||!panel.open)return
+ storyReconstruction=mountFromMurderRoom(host,room,async req=>{
+ if(!storySame(r)||!host.isConnected||!panel.open||req.type!=='murder-reconstruct')return null
+ const {type,...props}=req
+ return await send(type,props,true)
+ })
+ }catch{if(host.isConnected)host.textContent='The evidence table could not open. Return to Connections and retry.'}
+}
+// World-originated examine receipts open only this actor's actual authored
+// source. The case file never opens an unfiled inspection remotely.
+function storyInspectionFromReceipt(origin,payload,id){
+ if(!origin?.story||!payload?.story||payload.type!=='room'||!storySame(origin)||payload.code!==origin.code||payload.key!==origin.key||payload.seat!==origin.seat||payload.story.version!==origin.story.version)return null
+ const e=payload.story.inspections.find(e=>e.id===id),record=payload.story.records.find(e=>e.id===id)
+ if(e&&(origin.solo||e.seat===origin.seat))return {source:e,review:false}
+ if(record&&(origin.solo||record.seat===origin.seat||record.shared))return {source:record,review:true}
+ return null
+}
+function openStoryInspection(origin,payload,id){
+ const inspected=storyInspectionFromReceipt(origin,payload,id)
+ if(!inspected)return
+ const {source:e,review}=inspected,token={code:origin.code,key:origin.key,seat:origin.seat,id:e.id}
+ const actual=()=>storySame(origin)&&room.key===token.key
+ const alive=()=>actual()&&panel.open&&$('story-inspection')===workspace
+ const isWitness=e.kind==='testimony'
+ const visual=e.visual&&Array.isArray(e.visual.rows)?e.visual:null
+ speech(e.title,isWitness?'Listen to the recorded statement, then file what this person actually said.':'Examine the physical record. Turn it over or use the readable text alternative to look closely at the marked details.',[])
+ panel.classList.add('deduction','inspection')
+ const workspace=document.createElement('section');workspace.id='story-inspection';workspace.className='artifact-workspace story-inspection'
+ $('responses').before(workspace);$('responses').replaceChildren()
+ const esc=escapeText,rows=visual?visual.rows.filter(row=>Array.isArray(row)&&row.length>=2):[]
+ const renderRows=rows.map(row=>'<div class="story-paper-row"><span>'+esc(row[0])+'</span><strong>'+esc(row[1])+'</strong></div>').join('')
+ workspace.innerHTML='<article class="artifact-card"><small>'+esc(isWitness?'Witness testimony':visual?.type==='photo-index'?'Photo index · recorded labels':'Physical record · readable reconstruction')+'</small><h3>'+esc(e.title)+'</h3>'+
+ (isWitness?'':'<div id="story-paper-well" class="story-paper-well" tabindex="0" aria-label="Evidence record. Drag horizontally or use Left and Right to turn, or press Flip."><div id="story-paper" class="story-paper"><div id="story-paper-front" class="story-paper-face"><small>Lantern Quay · Case evidence</small><b>'+esc(e.title)+'</b><span>Turn to read the recorded details</span></div><div id="story-paper-back" class="story-paper-face" hidden><small>Source contents</small><h3>'+esc(visual?.heading||e.title)+'</h3>'+renderRows+'</div></div></div><div class="artifact-controls" aria-label="Inspect record"><button type="button" id="story-flip">Flip</button><button type="button" id="story-zoom-in">Zoom in</button><button type="button" id="story-zoom-out">Zoom out</button><button type="button" id="story-reset">Reset view</button><button type="button" id="story-alt">Read text alternative</button></div>')+
+ '<section class="artifact-detail story-exact" id="story-transcript" role="region" aria-label="Exact observed source text"'+(isWitness||review?'':' hidden')+'>'+esc(e.text)+'</section></article>'
+ let flipped=false,zoom=1,tilt=0,seen=isWitness||review,drag=null
+ const controls=$('responses')
+ const action=(name,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=fn;controls.append(b);return b}
+ let submitting=false
+ const fill=()=>{
+ controls.replaceChildren()
+ if(review){action('Back to scene',()=>panel.close());action('Open evidence file',()=>openStorySection('Evidence'));return}
+ if(!seen){action('Keep investigating',()=>panel.close());return}
+ const options=Array.isArray(e.detailOptions)&&e.detailOptions.length?e.detailOptions:[{id:'record',label:isWitness?'File this statement':'Record this observation'}]
+ if(e.detailOptions?.length){const hint=document.createElement('p');hint.className='story-observation-question';hint.textContent='Which detail is actually recorded on this source?';controls.append(hint)}
+ for(const option of options)action(option.label,async()=>{
+ if(!alive()||submitting)return
+ submitting=true;for(const b of controls.querySelectorAll('button'))b.disabled=true
+ try{
+ const reply=await send('murder-record',{recordId:e.id,detail:option.id},true)
+ if(!alive())return
+ const filed=reply?.type==='room'&&reply.code===origin.code&&reply.key===origin.key&&reply.seat===origin.seat&&reply.story?.version===origin.story.version&&reply.story.records.some(x=>x.id===e.id)
+ if(filed){fx('find');speech('Record filed · '+e.title,e.text,[['Back to scene',()=>panel.close()],['Review evidence',()=>openStorySection('Evidence')],...(!room.solo?[['Share records',()=>openStorySection('Evidence')]]:[])])}
+ else if(reply?.type!=='error')$('error').textContent='Record not confirmed. Inspect the actual source and retry.'
+ }finally{if(alive()){submitting=false;for(const b of controls.querySelectorAll('button'))b.disabled=false}}
+ })
+ action('Back to scene',()=>panel.close())
+ }
+ function draw(){
+ if(isWitness)return
+ $('story-paper-front').hidden=flipped;$('story-paper-back').hidden=!flipped
+ $('story-paper').style.transform='perspective(660px) rotateY('+tilt+'deg) scale('+zoom+')'
+ $('story-flip').setAttribute('aria-pressed',String(flipped))
+ }
+ const reveal=()=>{const first=!seen;seen=true;flipped=true;tilt=0;$('story-transcript').hidden=false;draw();if(first)fill()}
+ const flip=()=>{if(!flipped)reveal();else{flipped=false;tilt=0;draw()}}
+ if(!isWitness){
+ const stage=$('story-paper-well')
+ $('story-flip').onclick=flip;$('story-alt').onclick=reveal
+ $('story-zoom-in').onclick=()=>{zoom=Math.min(1.55,zoom+.15);draw()};$('story-zoom-out').onclick=()=>{zoom=Math.max(.85,zoom-.15);draw()}
+ $('story-reset').onclick=()=>{zoom=1;tilt=0;flipped=false;draw()}
+ stage.onpointerdown=event=>{drag={id:event.pointerId,x:event.clientX};stage.setPointerCapture?.(event.pointerId)}
+ stage.onpointermove=event=>{if(drag?.id!==event.pointerId)return;const dx=event.clientX-drag.x;tilt=Math.min(58,Math.max(-58,dx*.45));draw()}
+ stage.onpointerup=event=>{if(drag?.id!==event.pointerId)return;const moved=Math.abs(event.clientX-drag.x);drag=null;tilt=0;if(moved>=48)flip();else draw()}
+ stage.onpointercancel=stage.onlostpointercapture=()=>{drag=null;tilt=0;draw()}
+ stage.onkeydown=event=>{if(['ArrowLeft','ArrowRight',' ','Enter'].includes(event.key)){event.preventDefault();event.stopPropagation();flip()}}
+ if(review)reveal();else draw()
+ }
+ fill()
+}
+
+function murderJournal(){
+ const r=room,s=r.story,scope=storyKey(r),esc=escapeText
+ if(storyScope!==scope){storyScope=scope;storySection='Case';storyQuery='';storySelectedConclusion='';storyRecordSelection=[];storyVoteDraft={...s.ownVote}}
+ const store=readStoryUi(r),known=new Map(s.records.map(e=>[e.id,e])),common=storyCommon(r),commonIds=new Set(common.map(e=>e.id)),formed=new Map(s.conclusions.filter(c=>c.formed).map(c=>[c.id,c]))
+ storyRecordSelection=storyRecordSelection.filter(id=>commonIds.has(id))
+ const save=()=>{if(storySame(r))try{sessionStorage[scope]=JSON.stringify(store)}catch{tell('Private notes could not be saved.')}}
+ const buttons=[]
+ const btn=(name,fn,style='',disabled=false)=>{const id='sb'+buttons.length;buttons.push([id,fn]);return '<button type="button" class="'+style+'" id="'+id+'"'+(disabled?' disabled':'')+'>'+esc(name)+'</button>'}
+ const go=section=>{if(!storySame(r))return;storySection=section;storyQuery='';fx('paper');murderJournal()}
+ const location=id=>storyLocation(r,id)?.title||'Case source'
+ const labels=ids=>ids.map(id=>known.get(id)?.title||formed.get(id)?.label).filter(Boolean)
+ const toggle=(arr,id)=>{if(!storySame(r)||!known.has(id))return;const i=arr.indexOf(id);if(i<0)arr.push(id);else arr.splice(i,1);save();murderJournal()}
+ const sections=['Case','Evidence','People','Places','Timeline','Connections','Notes','Accuse',...(s.closed?['Resolution']:[])]
+ if(!sections.includes(storySection))storySection='Case'
+ const search='<label class="story-search">Search your case file<input id="story-search" type="search" value="'+esc(storyQuery)+'" placeholder="Search recorded evidence"></label><p id="story-matches" role="status"></p>'
+ const card=(title,body,meta='',searchText=title,cls='')=>'<article class="record story-record '+cls+'" data-story-search="'+esc(searchText)+'"><small>'+esc(meta)+'</small><h3>'+esc(title)+'</h3>'+body+'</article>'
+ const placeBtn=e=>btn('Visit source',()=>storyGo(r,e.location))
+ let page=''
+ if(storySection==='Case'){
+ const plan=storyPlan(r)
+ const primary=()=>plan.action==='Copy room code'?$('code').click():go(plan.section)
+ page='<small>Active murder investigation · '+esc(r.role)+'</small><h2>'+esc(s.title)+'</h2><p class="scene-text">'+esc(s.brief)+'</p><section class="next-lead"><small>Investigation objective</small><h3>'+esc(plan.label)+'</h3><p>'+esc('Explore the known scene, examine sources and compare actual records, not guesses.')+'</p><div class="tools">'+btn(plan.action,primary,'hot')+(plan.explore&&plan.section!=='Places'?btn('Explore known locations',()=>go('Places')):'')+btn('Continue investigating',()=>panel.close())+'</div></section>'
+ page+='<section class="story-case-summary"><h3>Victim</h3><strong>'+esc(s.victim.name)+'</strong><p>'+esc(s.victim.role)+'</p><h3>Your investigation</h3><p>'+s.records.length+' recorded sources · '+formed.size+' established findings'+(r.solo?'':' · Your partner has a separate file. Share acquired evidence explicitly.')+'</p><div class="tools">'+btn('Open evidence',()=>go('Evidence'))+btn('People of interest',()=>go('People'))+btn('Locations',()=>go('Places'))+'</div></section>'
+ }
+ if(storySection==='Evidence'){
+ page=search+'<p class="story-hint">Only sources filed in your case are shown as evidence. An interview is a claim, not proof by itself.</p>'
+ if(typeof tutorialActive==='function'&&tutorialActive(r)&&s.records.length){tutorialOpenedJournal(r);page+='<section class="coach-inline"><div><small>Investigation guide</small><strong>Review your acquired record</strong><p>Choose Pin or Mark reviewed on a recorded source.</p></div>'+btn('Skip guide',()=>tutorialStop(r,'skipped'))+'</section>'}
+ page+='<div class="cards">'
+ for(const e of [...s.records].sort((a,b)=>Number(store.pins.includes(b.id))-Number(store.pins.includes(a.id))||(a.foundAt||0)-(b.foundAt||0))){
+ const meta=(e.kind==='testimony'?'Testimony':'Recorded source')+' · '+location(e.location)
+ page+=card(e.title,'<p class="story-exact">'+esc(e.text)+'</p><div class="record-meta">'+esc('Filed '+storyTime(e.foundAt)+(r.solo?'':e.foundBy===r.seat?' · You':' · Partner'))+'</div><div class="tools">'+btn(store.pins.includes(e.id)?'Unpin':'Pin',()=>toggle(store.pins,e.id))+btn(store.checked.includes(e.id)?'Reviewed ✓':'Mark reviewed',()=>toggle(store.checked,e.id))+(!r.solo&&e.seat===r.seat&&!e.shared&&!s.closed?btn('Share with partner',()=>send('murder-share',{recordId:e.id}),'hot'):e.shared?'<span class="story-badge">Shared</span>':'')+placeBtn(e)+'</div>',meta,[e.title,location(e.location),e.text,e.person].filter(Boolean).join(' '),'got')
+ }
+ page+='</div>'
+ const missing=s.resources.filter(e=>!e.collected).length
+ if(missing)page+='<p class="story-hint">'+missing+' sources remain unfiled in your current case scope. Return to the scene and make your own discoveries.</p>'+btn('Explore known locations',()=>go('Places'))
+ }
+ if(storySection==='People'){
+ page='<h3>People of interest</h3><p>These are the known public facts. A plausible motive is not proof of guilt.</p><div class="cards">'+s.suspects.map(p=>card(p.name,'<p>'+esc(p.public)+'</p>',p.role)).join('')+'</div><h3>Filed testimony</h3>'
+ const testimony=s.records.filter(e=>e.kind==='statement'||e.kind==='testimony')
+ page+=testimony.length?'<div class="cards">'+testimony.map(e=>card(e.title,'<p class="story-exact">'+esc(e.text)+'</p><p class="record-meta">'+esc(location(e.location)+' · Filed '+storyTime(e.foundAt))+'</p>', 'Witness claim, not independently established',e.title,'got')).join('')+'</div>':'<p>No witness statements filed yet. Follow the case sources.</p>'
+ }
+ if(storySection==='Places'){
+ page='<h3>Known investigation locations</h3><p>Child rooms are reached through their listed public venue. Travel takes you to the actual exterior entrance, not into the crime scene.</p><div class="cards">'+s.locations.map(l=>card(l.title,'<p>'+esc(l.description)+'</p>'+(l.accessVia?'<p class="record-meta">'+esc('Entrance: '+l.accessVia)+'</p>':'')+btn('Travel to entrance',()=>storyGo(r,l.id),'',!storyDestination(r,l)),l.accessVia?'Interior room':'Public venue')).join('')+'</div>'
+ }
+ if(storySection==='Timeline'){
+ page='<h3>Established findings</h3><p>Incident chronology comes from the contents of acquired records; the filing times below are real play-session timestamps.</p>'
+ for(const c of formed.values())page+=card(c.label,'<p class="story-exact">'+esc(c.text)+'</p><p class="record-meta">'+esc(labels(c.recordIds||[]).join(' · '))+'</p>','Established finding','', 'got')
+ if(!formed.size)page+='<p>No findings established yet. Use Connections to test your evidence.</p>'
+ page+='<h3>Record history</h3>'+[...s.records].sort((a,b)=>(a.foundAt||0)-(b.foundAt||0)).map(e=>card(e.title,'<p>'+esc(location(e.location))+'</p>',storyTime(e.foundAt),'','got')).join('')
+ }
+ if(storySection==='Connections'){
+ page='<h3>Build your case</h3><p>Select a question, then choose relevant filed records. In duo, share your records before combining them. The game tests the relationship; it does not choose evidence for you.</p><div class="story-conclusions">'
+ for(const c of s.conclusions){
+ const unmet=(c.requires||[]).filter(id=>!formed.has(id))
+ const selected=c.id===storySelectedConclusion
+ page+='<article class="record story-conclusion '+(c.formed?'got':'')+'"><small>'+esc(c.formed?'Established':unmet.length?'Prerequisite pending':'Open question')+'</small><h3>'+esc(c.label)+'</h3>'+(c.formed?'<p>'+esc(c.text)+'</p><p class="record-meta">'+esc(labels(c.recordIds||[]).join(' · '))+'</p>':unmet.length?'<p>'+esc('First establish: '+unmet.map(id=>s.conclusions.find(x=>x.id===id)?.label||id).join(' · '))+'</p>':c.tool==='access-timeline'?btn('Open physical light table',()=>openStoryReconstruction(r,c),'hot',s.closed):btn(selected?'Selecting records':'Choose records',()=>{storySelectedConclusion=c.id;storyRecordSelection=[];murderJournal();$('story-selection')?.scrollIntoView({block:'start',behavior:'instant'})},selected?'active':'',s.closed))+'</article>'
+ }
+ page+='</div>'
+ const c=s.conclusions.find(x=>x.id===storySelectedConclusion&&!x.formed&&!x.tool&&!(x.requires||[]).some(id=>!formed.has(id)))
+ if(c&&!s.closed){
+ page+='<section class="story-selection" id="story-selection"><h3>'+esc(c.label)+'</h3><p>'+storyRecordSelection.length+' selected · choose only directly relevant sources (up to 8).</p><div class="story-record-list">'
+ for(const e of common){const on=storyRecordSelection.includes(e.id);page+='<article class="record"><small>'+esc(location(e.location))+'</small><h3>'+esc(e.title)+'</h3><p>'+esc(e.text)+'</p>'+btn(on?'Selected ✓':'Select this record',()=>{if(on)storyRecordSelection=storyRecordSelection.filter(id=>id!==e.id);else if(storyRecordSelection.length<8)storyRecordSelection.push(e.id);murderJournal()},on?'active':'',!on&&storyRecordSelection.length>=8)+'</article>'}
+ page+='</div>'+btn('Test this connection',()=>{if(storySame(r)&&storyRecordSelection.length)send('murder-connect',{conclusionId:c.id,recordIds:[...storyRecordSelection]})},'hot',!storyRecordSelection.length)+'</section>'
+ }
+ }
+ if(storySection==='Notes'){
+ page='<h3>Private scratchpad</h3><textarea id="story-pad" rows="5" maxlength="10000" aria-label="Private scratchpad" placeholder="Record your own theory…"></textarea><small>Saved in this browser, for your seat only.</small><h3>Shared case notes</h3><p id="messages" class="story-exact"></p><form id="post"><input required maxlength="500" aria-label="Team note" placeholder="Share a deduction"><button>Post note</button></form>'
+ }
+ if(storySection==='Accuse'){
+ if(s.closed){page='<h3>Case closed</h3>'+btn('Read resolution',()=>go('Resolution'),'hot')}
+ else{
+ const missing=s.accusation.requiredProof.filter(id=>!formed.has(id))
+ page='<h3>Submit a supported explanation</h3><p>Choose your own explanation, then select the established findings that support it. In duo both detectives must agree before resolution.</p>'
+ if(s.review)page+='<p role="status" class="story-review">'+esc(s.review)+'</p>'
+ page+='<p class="record-meta">'+esc(r.solo?'Solo investigation':(s.votes[r.seat]?'Your accusation submitted':'Your accusation not submitted')+' · '+(s.votes[1-r.seat]?'Partner has submitted':'Partner has not submitted'))+'</p>'
+ if(missing.length)page+='<section class="next-lead"><strong>Establish the required findings first</strong><p>'+esc(missing.map(id=>s.conclusions.find(c=>c.id===id)?.label||id).join(' · '))+'</p>'+btn('Review connections',()=>go('Connections'),'hot')+'</section>'
+ else{
+ const proofIds=(storyVoteDraft.proofIds||[]).filter(id=>formed.has(id))
+ storyVoteDraft.proofIds=proofIds
+ page+='<form id="story-vote" class="story-vote">'
+ for(const f of s.accusation.fields)page+='<label>'+esc(f.label)+'<select required data-vote-field="'+esc(f.id)+'"><option value="">Choose…</option>'+f.options.map(o=>'<option value="'+esc(o.id)+'"'+(storyVoteDraft[f.id]===o.id?' selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label>'
+ page+='<fieldset><legend>Findings supporting your explanation</legend>'+[...formed.values()].map(c=>'<label class="story-proof"><input type="checkbox" data-proof-id="'+esc(c.id)+'"'+(proofIds.includes(c.id)?' checked':'')+'><span><strong>'+esc(c.label)+'</strong><small>'+esc(c.text)+'</small></span></label>').join('')+'</fieldset><button type="submit" class="hot">Submit accusation</button></form>'
+ }
+ }
+ }
+ if(storySection==='Resolution'&&s.closed)page='<small>Case closed · Established explanation</small><h2>'+esc(s.title)+'</h2><p class="scene-text story-exact">'+esc(s.resolution)+'</p><p class="story-exact">'+esc(s.debrief)+'</p><div class="tools">'+btn('Review findings',()=>go('Timeline'))+btn('Back to cases',quit,'hot')+'</div>'
+ const scroll=mode==='journal'&&$('bookbody')?$('bookbody').scrollTop:0
+ show('journal','<section class="book murder-book"><header class="bookhead"><div><small>Lantern Quay / Murder case</small><h2>'+esc(s.title)+'</h2></div><div class="story-status">'+s.records.length+' filed · '+formed.size+' findings<br><small>'+esc(r.solo?'Solo':r.role)+'</small></div></header><div class="tabs" role="navigation" aria-label="Case file">'+sections.map(x=>btn(x,()=>go(x),x===storySection?'active':'')).join('')+'</div><div id="bookbody">'+page+'</div><footer>'+btn('Map',map)+btn('Keep investigating',()=>panel.close())+btn(s.closed?'Resolution':'Accuse',()=>go(s.closed?'Resolution':'Accuse'),'hot')+'</footer></section>')
+ for(const [id,fn] of buttons)$(id).onclick=()=>{if(storySame(r))fn()}
+ $('bookbody').scrollTop=scroll
+ if($('story-search')){
+ const input=$('story-search');input.oninput=()=>{storyQuery=input.value;let n=0;for(const e of $('bookbody').querySelectorAll('[data-story-search]')){e.hidden=!(e.dataset.storySearch||'').toLowerCase().includes(storyQuery.trim().toLowerCase());if(!e.hidden)n++}$('story-matches').textContent=n+' matching sources'};input.oninput()
+ }
+ if($('story-pad')){
+ const pad=$('story-pad'),draft=$('post').querySelector('input')
+ pad.value=store.pad;pad.oninput=()=>{store.pad=pad.value.slice(0,10000);save()}
+ draft.value=readNoteDraft(r).text;draft.oninput=()=>editNoteDraft(r,draft.value)
+ $('post').onsubmit=async e=>{e.preventDefault();if(!storySame(r))return;let sent;try{sent=prepareNoteDraft(r,draft.value)}catch{return}if(!sent)return;const submit=$('post').querySelector('button');submit.disabled=true;const ok=await send('note',{text:sent.text.trim(),noteId:sent.id,index:0});if(ok&&clearConfirmedNote(r,sent)&&storySame(r)&&$('post')){const input=$('post').querySelector('input');if(input.value===sent.text)input.value=''}else if(!ok&&storySame(r)&&$('post'))$('error').textContent='Note not confirmed. Your draft is kept.';if(submit.isConnected)submit.disabled=false};notes()
+ }
+ if($('story-vote')){
+ const form=$('story-vote')
+ for(const el of form.querySelectorAll('[data-vote-field]'))el.onchange=()=>{storyVoteDraft[el.dataset.voteField]=el.value}
+ for(const el of form.querySelectorAll('[data-proof-id]'))el.onchange=()=>{const ids=new Set(storyVoteDraft.proofIds);if(el.checked)ids.add(el.dataset.proofId);else ids.delete(el.dataset.proofId);storyVoteDraft.proofIds=[...ids]}
+ form.onsubmit=e=>{e.preventDefault();if(!storySame(r)||room.story.closed)return
+ const out={};for(const f of room.story.accusation.fields){if(!f.options.some(o=>o.id===storyVoteDraft[f.id])){$('error').textContent='Choose an option for each question.';return}out[f.id]=storyVoteDraft[f.id]}
+ const real=new Set(room.story.conclusions.filter(c=>c.formed).map(c=>c.id)),proofIds=[...new Set(storyVoteDraft.proofIds)].filter(id=>real.has(id))
+ if(!room.story.accusation.requiredProof.every(id=>proofIds.includes(id))){$('error').textContent='Select the required established findings that support your explanation.';return}
+ send('murder-vote',{...out,proofIds})}
+ }
+}
+
+// Legacy earned hints retain their actual count and point penalty, but
+// never expose old answer-like hint strings. The guidance uses only what
+// this seat already knows and the publicly shown reasoning categories.
+function safeReasoningHints(a){
+ const filed=a.spots.filter(e=>e.found).length
+ const labels=[...(a.fields||[]),String(a.rules||'')].join(' ').toLowerCase()
+ const approach=/clock|time|hour|minute|interval/.test(labels)?'Put each reported time on the same reference scale. Compare independent time evidence before choosing an interval.':/lie|liar|truth|false|contradict/.test(labels)?'Separate each claim into its individual parts. Test each part against facts rather than assuming an entire speaker is truthful or false.':/order|position|slot|sequence|route|before|after|between/.test(labels)?'Draw a blank row of slots or a simple route. Place only relationships supported by the records, then test both possible directions.':'Compare two independently recorded sources. Try a candidate explanation and look for a fact that would contradict it.'
+ const tips=[filed?'Write one observation per acquired record. Keep what was directly observed separate from interpretation.':'Begin by observing the known scenes and filing evidence. Do not commit to a theory from a single recollection.',approach,'Test a competing explanation against every established record. If one fact does not fit, revise the theory rather than discarding the evidence.']
+ return Array.from({length:Math.min(3,Array.isArray(a.hints)?a.hints.length:0)},(_,i)=>tips[i])
+}
 function journal(){
- const r=room,a=current(),key='book'+r.code+'-'+r.pages.length,done=a.spots.filter(s=>s.found).length
+ if(room?.story)return murderJournal()
+ const r=room,a=current(),key='book'+r.code+'-'+r.seat+'-'+r.pages.length,done=a.spots.filter(s=>s.found).length
  let data={pins:[],checked:[],links:[],ranks:{}}
- try{const saved=JSON.parse(sessionStorage[key]||'null');if(saved&&Array.isArray(saved.pins)&&Array.isArray(saved.checked)&&Array.isArray(saved.links)&&saved.ranks&&typeof saved.ranks==='object')data=saved}catch{}
+ try{const legacy='book'+r.code+'-'+r.pages.length;if(r.solo&&!sessionStorage[key]&&sessionStorage[legacy]){sessionStorage[key]=sessionStorage[legacy];sessionStorage.removeItem(legacy)}const saved=JSON.parse(sessionStorage[key]||'null');if(saved&&Array.isArray(saved.pins)&&Array.isArray(saved.checked)&&Array.isArray(saved.links)&&saved.ranks&&typeof saved.ranks==='object')data=saved}catch{}
  const save=()=>{try{sessionStorage[key]=JSON.stringify(data)}catch{tell('Journal changes could not be saved in this browser.')}}
  const sections=['Brief','Evidence','Board','Collection','Notes','History']
  if(boardIndex!==r.pages.length){boardIndex=r.pages.length;chosen='';query='';filter='All'}
@@ -549,10 +971,10 @@ function journal(){
  page='<small>Act '+r.pages.length+' of 4 · '+escapeText(r.role)+'</small><h2>'+escapeText(a.name)+'</h2>'
  const lead=a.spots.find(s=>!s.found)
  page+='<section class="next-lead"><small>Investigation objective</small><h3>'+escapeText(a.answers?'Theory confirmed':lead?'Find your next piece of evidence':!r.solo&&!r.online?'Invite your partner':r.otherLeft?'Compare your case files':'Build your theory')+'</h3>'
- page+=lead?'<p>'+escapeText(spot(lead))+'</p><div class="tools">'+btn('Travel to lead',()=>destination(lead.id),'hot')+btn('Start investigating',()=>panel.close())+'</div>':a.answers?'<p>'+escapeText(a.reveal)+'</p>'+btn('See resolution',result,'hot'):!r.solo&&!r.online?'<p>Your partner receives a different set of case files. Share the code; you can keep searching separately.</p>'+btn('Copy room code',()=>$('code').click()):r.otherLeft?'<p>Your partner has '+r.otherLeft+' evidence locations left. Share deductions using your own file.</p>'+btn('Case notes',()=>go(4)):btn('Open deduction',deduce,'hot')
+ page+=lead?'<p>Explore the known case locations and file independent observations. The case file will not tell you which object holds the next clue.</p><div class="tools">'+btn('Open town map',map,'hot')+btn('Start investigating',()=>panel.close())+'</div>':a.answers?'<p>'+escapeText(a.reveal)+'</p>'+btn('See resolution',result,'hot'):!r.solo&&!r.online?'<p>Your partner receives a different set of case files. Share the code; you can keep searching separately.</p>'+btn('Copy room code',()=>$('code').click()):r.otherLeft?'<p>Your partner has '+r.otherLeft+' evidence locations left. Share deductions using your own file.</p>'+btn('Case notes',()=>go(4)):btn('Open deduction',deduce,'hot')
  page+='</section><p class="scene-text">'+escapeText(a.scene)+'</p>'+witnessCards(a,true)+'<h3>Deduction rules</h3><div class="rule">'+escapeText(a.rules)+'</div><h3>People of interest</h3><div class="tools">'+r.cast.map(x=>btn(x,()=>{tab=1;filter='All';query=x;journal()})).join('')+'</div>'
- page+='<details><summary>Side challenge</summary><p>'+escapeText(a.fun)+'</p></details>'+a.hints.map((x,i)=>'<p><b>Hint '+(i+1)+'</b> '+escapeText(x)+'</p>').join('')
- if(!a.answers&&a.hints.length<3)page+=btn('Reveal hint · costs 15 completion points',()=>send('hint',{count:a.hints.length}))
+ page+='<details><summary>Side challenge</summary><p>'+escapeText(a.fun)+'</p></details>'+safeReasoningHints(a).map((x,i)=>'<p><b>Reasoning hint '+(i+1)+'</b> '+escapeText(x)+'</p>').join('')
+ if(!a.answers&&a.hints.length<3)page+=btn('Request reasoning hint · costs 15 completion points',()=>send('hint',{count:a.hints.length}))
  }
  if(tab===1||tab===3){
  const clues=tab===1
@@ -563,10 +985,10 @@ function journal(){
  for(const s of list){
  const found=clues?s.found:collected(s.id),pin=data.pins.includes(s.id),read=data.checked.includes(s.id)
  if((filter==='Found'||filter==='Recorded')&&!found||filter==='Missing'&&found||filter==='Pinned'&&!pin||filter==='Reviewed'&&!read)continue
- const searchText=clues?[spot(s),...(found?s.lines:[])].join(' '):[s.name,s.v.name,s.v.stations[s.k]].join(' ')
- page+='<article class="record '+(found?'got':'')+'" data-search="'+escapeText(searchText)+'"><small>'+(found?'✓ ': '○ ')+escapeText(clues?spot(s):s.v.name+' · '+s.v.stations[s.k])+'</small>'
+ const searchText=clues?(found?[spot(s),...s.lines].join(' '):'Unfiled source'):[s.name,s.v.name,s.v.stations[s.k]].join(' ')
+ page+='<article class="record '+(found?'got':'')+'" data-search="'+escapeText(searchText)+'"><small>'+(found?'✓ ': '○ ')+escapeText(clues?(found?spot(s):'Unfiled source'):s.v.name+' · '+s.v.stations[s.k])+'</small>'
  if(clues){
- page+='<p>'+(found?s.lines.join('<br>'):'Search this location')+'</p><div class="tools">'+btn(pin?'Unpin':'Pin',()=>toggle(data.pins,s.id))+(found?btn(read?'Reviewed ✓':'Mark reviewed',()=>toggle(data.checked,s.id))+btn('Link',()=>{chosen=String(s.id);go(2)}):btn('Travel',()=>destination(s.id)))+'</div>'
+ page+='<p>'+(found?s.lines.join('<br>'):'Investigate the known scenes')+'</p><div class="tools">'+(found?btn(pin?'Unpin':'Pin',()=>toggle(data.pins,s.id))+btn(read?'Reviewed ✓':'Mark reviewed',()=>toggle(data.checked,s.id))+btn('Link',()=>{chosen=String(s.id);go(2)})+(s.artifact&&s.inspection&&typeof inspectRecordedArtifact==='function'?btn('Inspect record',()=>inspectRecordedArtifact(s.id)):''):btn('Open map',map))+'</div>'
  }else page+='<h3>'+s.name+'</h3>'+btn('Visit',()=>{panel.close();travel(s.v.x,s.v.z+4.26)})
  page+='</article>'
  }
@@ -590,9 +1012,11 @@ function journal(){
  }
  if(tab===4)page='<h3>Private scratchpad</h3><textarea id="pad" rows="5" placeholder="Write a timeline or a theory…"></textarea><small id="saved">Saved in this browser</small><h3>Case notes</h3><p id="messages"></p><form id="post"><input required maxlength="500" aria-label="Note" placeholder="Share a deduction"><button>Post note</button></form>'
  if(tab===5)page='<h3>Case timeline</h3><p>Earlier acts and confirmed deductions stay here when a new act opens.</p>'+r.pages.map((p,i)=>'<details class="timeline" '+(i===r.pages.length-1?'open':'')+'><summary><span>Act '+(i+1)+'</span> '+escapeText(p.name)+(p.answers?' · Confirmed':' · Active')+'</summary><p class="scene-text">'+escapeText(p.scene)+'</p><p>'+p.spots.filter(s=>s.found).flatMap(s=>s.lines).map(escapeText).join('<br>')+'</p><p class="rule">'+escapeText(p.proof||'Investigation active')+'</p>'+witnessCards(p,false)+'</details>').join('')+'<h3>The missing bell</h3>'+Object.entries(districts).map(([id,t])=>'<p>'+(JSON.parse(sessionStorage['bell'+r.code]||'[]').includes(+id)?'✓ '+t.join(' — '):'○ Interview a resident at '+t[0])+'</p>').join('')
+ if(tab===1)page=tutorialInline(r)+page
  const scroll=mode==='journal'&&$('bookbody')?$('bookbody').scrollTop:0
  show('journal','<section class="book"><header class="bookhead"><div><small>Lantern Quay / Case 0'+(r.id+1)+'</small><h2>'+r.title+'</h2></div><div>'+done+'/'+a.spots.length+' clues · '+(r.points+extra)+' pts<br><progress max="'+a.spots.length+'" value="'+done+'"></progress></div></header><div class="tabs">'+sections.map((x,i)=>btn(x+(i===3?' '+catalog.filter(c=>collected(c.id)).length+'/100':''),()=>go(i),i===tab?'active':'')).join('')+'</div><div id="bookbody">'+page+'</div><footer>'+btn('Map',map)+btn('‹',()=>go((tab+5)%6))+btn('›',()=>go((tab+1)%6))+btn(a.answers?'Resolution':'Deduce',deduce,'hot')+'</footer></section>')
  for(const [id,fn] of buttons)$(id).onclick=fn
+ if($('coach-skip-inline'))$('coach-skip-inline').onclick=()=>tutorialStop(r,'skipped')
  if($('searchbook')){
  const input=$('searchbook')
  input.oninput=()=>{query=input.value;let count=0;for(const card of document.querySelectorAll('.record')){card.hidden=!(card.getAttribute('data-search')||'').toLowerCase().includes(query.trim().toLowerCase());if(!card.hidden)count++}
@@ -601,8 +1025,8 @@ function journal(){
  }
  $('bookbody').scrollTop=scroll
  if($('pad')){
- const pad=$('pad'),draft=$('post').querySelector('input'),prefix=r.code+'-'+r.pages.length
- pad.value=sessionStorage[prefix+'0']||'';pad.oninput=()=>{sessionStorage[prefix+'0']=pad.value;$('saved').textContent='Saved · '+pad.value.length+' characters'}
+ const pad=$('pad'),draft=$('post').querySelector('input'),prefix=r.code+'-'+r.seat+'-'+r.pages.length
+ try{const legacy=r.code+'-'+r.pages.length+'0';if(r.solo&&!sessionStorage[prefix+'0']&&sessionStorage[legacy]){sessionStorage[prefix+'0']=sessionStorage[legacy];sessionStorage.removeItem(legacy)}}catch{};pad.value=sessionStorage[prefix+'0']||'';pad.oninput=()=>{sessionStorage[prefix+'0']=pad.value;$('saved').textContent='Saved · '+pad.value.length+' characters'}
  const scope=r
  draft.value=readNoteDraft(scope).text
  draft.oninput=()=>editNoteDraft(scope,draft.value)
@@ -625,11 +1049,13 @@ function journal(){
  }
 }
 $('journal').onclick=()=>{fx('paper');journal()}
+$('coach-skip').onclick=()=>tutorialStop(room,'skipped')
 start(send,inspect,interact)
 const resume=safeResume(sessionStorage.quay)
 if(resume)send('join',resume);else{if(sessionStorage.quay)storageNotice('Saved case pointer is damaged. Data was not erased.');send('menu')}
 setInterval(paintMiniMap,400)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{/* local save still works online */})
+setInterval(updateTutorial,400)
 
 const graphics=lighting()
 const pref=graphics.opts
@@ -649,13 +1075,14 @@ $('light').onclick=()=>{
  <input type="range" min="0" max="140" step="2" id="ao">
  <label for="sss">Subsurface scattering <output id="sssPct"></output></label>
  <input type="range" min="0" max="140" step="2" id="sss">
- <div class="tiers"><button id="compare">Hold to compare</button><button id="resetGfx">Reset</button></div>`)
+ <div class="tiers"><button id="compare">Hold to compare</button><button id="resetGfx">Reset</button></div><button id="graphics-settings" class="settings-entry">Accessibility &amp; help</button>`)
  for(const b of document.querySelectorAll<HTMLButtonElement>('[data-tier]'))b.onclick=()=>{graphics.change({mode:b.dataset.tier});syncLight()}
  for(const k of ['ao','sss']){
  $(k).oninput=()=>{$(k+'Pct').textContent=$(k).value+'%';if(graphics.backend==='WebGL 2')graphics.change({[k]:Number($(k).value)/100})}
  $(k).onchange=()=>{graphics.change({[k]:Number($(k).value)/100});syncLight()}
  }
  $('resetGfx').onclick=()=>{graphics.change({mode:'balanced',ao:.94,sss:1});syncLight()}
+ $('graphics-settings').onclick=settings
  const compare=$('compare')
  const toggle=flag=>{if(pref.compare!==flag)graphics.change({compare:flag});compare.textContent=flag?'Original lighting':'Hold to compare'}
  compare.onpointerdown=e=>{compare.setPointerCapture(e.pointerId);toggle(true)}
