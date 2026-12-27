@@ -1,6 +1,6 @@
 import {durableSession as sessionStorage} from './local-storage.js'
 import {createCarVisual,createBikeVisual} from './vehicle-visuals.js'
-import {vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep,vehiclesOverlap,vehicleTerrainClear,validTravelDestination,canEnterVehicle} from './vehicle-collision.js'
+import {bikeStep,vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep,vehiclesOverlap,vehicleTerrainClear,validTravelDestination,canEnterVehicle} from './vehicle-collision.js'
 import {profile} from './lighting.js'
 import {venues} from './venues.js'
 import models from './towers.js'
@@ -288,7 +288,9 @@ function detective(girl){
  ball(0,1.61,.313,.298,.13,.131,hair)
  }
  })
- return {body,limbs}
+ const shadow=body.children[0],rig=new T.Group()
+ rig.add(...body.children.slice(1));body.add(rig)
+ return {body,limbs,shadow,rig}
 }
 const people=[detective(true),detective(false)]
 let me=0,state=null,partner=null,send,inspect,actor=people[0],moving=false
@@ -297,6 +299,7 @@ const pointer=new T.Vector3(),focus=new T.Vector3(),target=new T.Vector3(),keys=
 const names=[['Marigold Villa','Clock House','Rose Cottage'],['Chef’s House','Radio House','Hotel Annex'],['Boat House','Customs House','Pilot’s Lodge']]
 names.push(['Reel House','Projection Booth','Ticket Office'],['Ice Lodge','Boiler House','Pier Office'],['Mail Depot','Station House','Fruit Market'],['Glass Gallery','Pump House','Map Archive'],['Jasmine Hall','Photo Studio','Bridal Suite'],['Boat Shed','Light Station','Old Clinic'])
 names.push(['Cinema side office','Archive workroom','Restoration office'])
+names.push(['Portrait Gallery','Pier Workshop','Trust Office'],['Ferry Office','Pump Room','Rescue Post'],['Weather Station','Cab Landing','Dispatch Office'])
 const objectNames=['Desk','Radio','Trunk','Books']
 const isMurderCase=()=>state?.id===MURDER_CASE_ID&&!!state?.story
 let murderGeometry=null
@@ -742,7 +745,46 @@ function mountTarget(r){
  if(stand(...target,true))return target
  return safeVehicleExit(b,p.x,p.z,(x,z)=>stand(x,z,true))
 }
+// The streets are built on a 32 x 24 grid. Sample underneath each axle.
+function tyreSurface(x,z){
+ const dx=Math.abs(x-32*Math.round(x/32)),dz=Math.abs(z-3-24*Math.round((z-3)/24))
+ if(dx<=12.8&&Math.abs(dz-3.8)<.615)return .0525
+ return (dx>=12.8||dz<=3.2) ? .013 : -.01
+}
+function groundBike(o,r,dt){
+ const dx=Math.sin(r.angle),dz=Math.cos(r.angle),m=o.userData
+ const front=tyreSurface(r.x+.88*dx,r.z+.88*dz),rear=tyreSurface(r.x-.88*dx,r.z-.88*dz)
+ const travel=(r.x-(m.x??r.x))*dx+(r.z-(m.z??r.z))*dz
+ const turn=r.angle-(m.angle??r.angle)
+ const rate=Math.atan2(Math.sin(turn),Math.cos(turn))/Math.max(.001,dt)
+ m.angle=r.angle;m.x=r.x;m.z=r.z
+ const speed=Math.min(14,Math.abs(travel)/Math.max(.001,dt))
+ const target=Math.max(-.34,Math.min(.34,-rate*speed*.018))
+ m.lean=(m.lean||0)+(target-(m.lean||0))*(1-Math.exp(-dt*9))
+ const steer=Math.max(-.36,Math.min(.36,Math.atan2(1.76*rate,Math.max(3,speed))))
+ for(const pivot of m.steering)pivot.rotation.y+=(steer-pivot.rotation.y)*(1-Math.exp(-dt*11))
+ if(Math.abs(travel)<7)for(const wheel of m.wheels)wheel.rotation.z-=travel/.43
+ const pitch=Math.atan2(front-rear,1.76)
+ m.frame.rotation.set(m.lean,0,pitch,'ZXY')
+ // Rotate around the tyre contact line, leaving both contact patches flat.
+ m.frame.position.y=-.012+.075*Math.abs(Math.sin(m.lean))
+ m.contacts[0].position.y=(rear-front)/2+.004
+ m.contacts[1].position.y=(front-rear)/2+.004
+ return (front+rear)/2
+}
+function seatRider(person,bike){
+ const rig=person.rig,frame=bike?.userData?.frame
+ person.shadow.visible=!bike
+ if(!bike){rig.position.set(0,0,0);rig.rotation.set(0,0,0);return}
+ const lean=frame?.rotation.x||0,pitch=frame?.rotation.z||0
+ person.body.rotation.z=0
+ rig.rotation.set(.12-pitch,0,lean,'ZXY')
+ rig.position.set(-.55*Math.sin(lean),((bike.position.y||0)-.04-.18*pitch)/.83,-.43)
+ person.limbs.forEach((part,i)=>part.rotation.x=i%2?-1.38:-.97)
+}
+
 function ridePose(id){
+ seatRider(actor,id===2?rides[2].obj:null)
  ride=id
  actor.limbs.forEach((limb,i)=>limb.rotation.x=ride===2?(i===0||i===2?-.74:-1.05):0)
  actor.body.visible=!isCar(ride);actor.body.scale.setScalar(ride===2?.83:1)
@@ -895,13 +937,15 @@ function updateTown(dt,now){
  else o.rotation.y=0
  if(o.userData.wheels){
  const velocity=vehicle?(r===rides[ride]?speedNow:0):d>3.9?4.6:0
- for(const wheel of o.userData.wheels)wheel.rotation.z-=velocity*dt*2.35
+ if(r===rides[2])y=groundBike(o,r,dt)
+ else for(const wheel of o.userData.wheels)wheel.rotation.z-=velocity*dt/.431
  if(isCar(r.id)){
  o.rotation.z=r===rides[ride]?bump*.44:0
  if(!shared()&&r.id===1&&damage&&!o.userData.damaged){o.traverse(part=>{if(part.name==='windshield')part.visible=false});o.userData.damaged=true}
  }
  }
  o.position.set(r.x,y,r.z)
+ if(r===rides[2]&&ride===2)seatRider(actor,o)
  }
  dirty=true
 }
@@ -1163,6 +1207,24 @@ function loop(now){
  let a=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+stick[0]
  let b=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+stick[1]
  let dx=right.x*a+forward.x*b,dz=right.z*a+forward.z*b,speed=(keys.has('shift')||Math.hypot(...stick)>.94?7.7:5.1)*dt/ticks
+ if(ride===2&&!goal){
+  const yaw=actor.body.rotation.y,prior=vx*Math.sin(yaw)+vz*Math.cos(yaw)
+  const next=bikeStep(p.x,p.z,yaw,prior,dx,dz,dt/ticks,(x,z,h)=>{
+   if(!drivingClear(x,z,h))return false
+   const shape=vehicleBody(x,z,h-pi/2,true),before=vehicleBody(p.x,p.z,yaw-pi/2,true)
+   for(const list of [locals,neighbours,pets])for(const person of list){
+    if(Math.abs(person.x-x)>3||Math.abs(person.z-z)>3)continue
+    const gap=vehicleDistance(person.x,person.z,shape)
+    if(gap<.35&&gap<vehicleDistance(person.x,person.z,before)-1e-6)return false
+   }
+   return true
+  })
+  p.x=next.x;p.z=next.z;actor.body.rotation.y=next.yaw
+  vx=Math.sin(next.yaw)*next.speed;vz=Math.cos(next.yaw)*next.speed
+  speedNow=Math.abs(next.speed)
+  if(next.hit>2)impact(next.hit)
+  continue
+ }
  if(ride&&!goal){
  const sub=dt/ticks,cap=isCar(ride)?19:14,mag=Math.max(1,Math.hypot(dx,dz))
  const t=1-Math.exp(-sub*((a||b)?4:6))
@@ -1218,8 +1280,9 @@ function loop(now){
   const [,x,z,angle]=partner,q=other.body.position,v=rides[otherRide]
   if(otherRide===2&&v&&v.owner===1-state.seat){
    q.set(v.x,.45,v.z);other.body.rotation.y=v.angle;other.body.scale.setScalar(.83)
-   other.limbs.forEach((limb,i)=>limb.rotation.x=i===0||i===2?-.74:-1.05)
+   seatRider(other,v.obj)
   }else{
+   seatRider(other,null)
    const d=Math.hypot(x-q.x,z-q.z)
    if(other.body.scale.x!==1)other.body.scale.setScalar(1)
    if(d>.015){q.x+=(x-q.x)*Math.min(1,dt*6);q.z+=(z-q.z)*Math.min(1,dt*6);walk(other,now*.012,1);dirty=true}
@@ -1231,6 +1294,7 @@ function loop(now){
  if(!dirty)return
  dirty=false;output.paint(stage,actors)
  near=null
+ const compactLabels=state&&handheld()&&area===-1?[]:null
  if(state)for(const item of markers){
  if(item.ref){item.x=item.ref.x;item.z=item.ref.z
  if(item.ref.kind==='person'){
@@ -1249,7 +1313,18 @@ function loop(now){
  if(Math.abs(v.x)>1.12||Math.abs(v.y)>1.12){item.node.hidden=true;continue}
  item.node.style.left=(v.x+1)*50+'%';item.node.style.top=(1-v.y)*50+'%'
  const d=item.ref?.label?vehicleDistance(p.x,p.z,bodyFor(item.ref))+.7:Math.hypot(p.x-item.x,p.z-item.z)
+ if(compactLabels)compactLabels.push({item,d,x:(1+v.x)*innerWidth*.5,y:(1-v.y)*innerHeight*.5})
  if(!item.node.disabled&&d<1.75&&(!near||d<near.dist))near={...item,dist:d}
+ }
+ if(compactLabels){
+  // Keep the nearest interaction available even when its label is behind the HUD.
+  const shown=[]
+  for(const m of compactLabels.sort((a,b)=>a.d-b.d)){
+   const crowded=shown.length>=4||m.y<108||m.y>innerHeight-62||
+    shown.some(q=>Math.abs(q.x-m.x)<119&&Math.abs(q.y-m.y)<38)
+   m.item.node.hidden=crowded
+   if(!crowded)shown.push(m)
+  }
  }
  el('act').hidden=!near&&!ride
  if(ride)el('act').textContent=vehiclePending?'Parking…':(handheld()?'Park ':'E  ·  Park ')+rides[ride].label+'  ·  '+Math.round(speedNow*3.6)+' km/h'+(isCar(ride)&&damage?' · Repair':'')
@@ -1275,7 +1350,8 @@ export function start(onSend,onInspect,onHandle){
  requestAnimationFrame(loop)
 }
 export function update(r){
- let fresh=!state,changed=fresh||state.pages.length!==r.pages.length||state.pages.at(-1).spots.filter(s=>s.found).length!==r.pages.at(-1).spots.filter(s=>s.found).length
+ const switched=state&&(r.id!==state.id||r.caseEpoch!==state.caseEpoch)
+ let fresh=!state,changed=fresh||switched||state.pages.length!==r.pages.length||state.pages.at(-1).spots.filter(s=>s.found).length!==r.pages.at(-1).spots.filter(s=>s.found).length
  if(!fresh&&r.id===MURDER_CASE_ID){const key=s=>(s?.resources??[]).map(r=>[r.id,r.examined,r.collected,r.shared]);changed=changed||JSON.stringify(key(state.story))!==JSON.stringify(key(r.story))}
  state=r;me=r.avatar;actor=people[me];actor.body.visible=!isCar(ride);partner=r.partner
  if(fresh){
@@ -1288,6 +1364,10 @@ export function update(r){
   else if(saved){if(saved.area>=0)enter(saved.area,true);else travel(saved.x,saved.z)}
  }else{
   if(shared())syncSharedVehicles(r)
+  if(switched){
+   stopMotion()
+   if(area>=0){area=-1;enter(-1,true)}
+  }
   if(changed)signs()
  }
 }

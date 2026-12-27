@@ -1,8 +1,9 @@
+import {caseMenu,changeCase} from './case-library.mjs'
 import {isRoomTextType,validateRoomTextAction,applyRoomText,roomTextView} from './room-comms.mjs';
 import {withMurderReasoningHint} from './reasoning-hints.mjs';
 // Transport-neutral authoritative room service. No DB client at module load.
 import {randomBytes,randomInt,createHash,timingSafeEqual} from 'node:crypto';
-import {books,murderCase,MURDER_MODE,murderInitial,applyMurderAction,noteIdPattern,noteDigest,ttl,NOTE_RECEIPTS_PER_SEAT,fail,norm,spots,leadsLeft,topics,accessible,topicStatus,foundEvidence,view} from './game-rules.mjs';
+import {catalog,murderCase,MURDER_MODE,murderInitial,applyMurderAction,noteIdPattern,noteDigest,ttl,NOTE_RECEIPTS_PER_SEAT,fail,norm,spots,evidenceProgress,topics,accessible,topicStatus,foundEvidence,view} from './game-rules.mjs';
 import {freshVehicles,vehicleProjection,applyVehicleAction} from './game-vehicles.mjs';
 import {validateGameAction,credentialPattern,codePattern,digestPattern} from './game-request.mjs';
 const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -22,7 +23,7 @@ const render=(r,i,version,credential)=>({...view(r,i,version),key:credential,mov
 function validStoredRoom(r,code,version){
  return r&&typeof r==='object'&&r.code===code&&Number.isSafeInteger(version)&&version>=0&&version<2147483647&&
   Array.isArray(r.keys)&&r.keys.length>=1&&r.keys.length<=2&&r.keys.every(k=>typeof k==='string'&&digestPattern.test(k))&&new Set(r.keys).size===r.keys.length&&
-  Number.isInteger(r.id)&&(books[r.id]||r.id===murderCase.id)&&typeof r.solo==='boolean'&&(!r.solo||r.keys.length===1)&&
+  Number.isInteger(r.id)&&(catalog[r.id]||r.id===murderCase.id)&&typeof r.solo==='boolean'&&(!r.solo||r.keys.length===1)&&
   Number.isInteger(r.index)&&r.index>=0&&r.index<=3&&(r.id!==murderCase.id||r.index===0&&r.caseMode===MURDER_MODE&&r.storyState&&typeof r.storyState==='object');
 }
 export function createGameService(store,{clock=Date.now,makeClaimCode=claimRoomCode,allowSolo=false}={}){
@@ -30,7 +31,7 @@ export function createGameService(store,{clock=Date.now,makeClaimCode=claimRoomC
 async function processAction(input){
  const validation=isRoomTextType(input?.type)?validateRoomTextAction(input):validateGameAction(input);if(!validation.ok)return fail(validation.error);
  const m=validation.value,now=clock();
- if(m.type==='menu')return {type:'menu',cases:[...books.map(({title,hook})=>({title,hook})),{id:murderCase.id,title:murderCase.title,hook:murderCase.hook,mode:'murder',featured:true}]}
+ if(m.type==='menu')return caseMenu(catalog)
  if(m.type==='create'){
   if(m.solo&&!allowSolo)return fail('Solo investigations are saved locally on this device.');
   const credential=m.createClaim,digest=hashCredential(credential);
@@ -76,6 +77,11 @@ async function processAction(input){
   }
   else if(i<0)return fail('Seats reserved. Check your room code.')
   else if(isRoomTextType(m.type)){commsResult=applyRoomText(r,i,m,now);if(commsResult.error)return fail(commsResult.error);if(!commsResult.changed)return roomTextView(r,i,m,now,commsResult)}
+  else if(m.type==='switch-case'){
+   if(i!==0)return fail('Only the host can change the investigation.')
+   if(!Number.isInteger(m.id)||!catalog[m.id]||m.caseEpoch!==(r.caseEpoch||0)||m.id===r.id)return fail('Choose another case from the current room.')
+   changeCase(r,m.id,murderInitial)
+  }else if(!['join','sync','walk','vehicle-enter','vehicle-exit'].includes(m.type)&&(m.caseEpoch??0)!==(r.caseEpoch||0))return fail('Case changed. Reopen the case file.')
   else if(m.type==='note'){
    const hasId=Object.hasOwn(m,'noteId')
    if(typeof m.text!=='string'||!m.text.trim()||!Number.isInteger(m.index)||m.index<0||m.index>3)return fail('Enter a valid note and retry.')
@@ -134,8 +140,8 @@ async function processAction(input){
   }else if(m.type==='hint'&&!r.solved&&m.count===r.hints)r.hints=Math.min(3,r.hints+1)
   else if(m.type==='answer'&&!r.solved){
    if(!r.solo&&r.keys.length!==2)return fail('Invite a partner first, or start a solo case.')
-   if([0,1].some(k=>leadsLeft(r,k,r.index)>0))return fail('File the minimum evidence for this act first.')
-   const a=books[r.id].acts[r.index]
+   if(evidenceProgress(r,r.index).leadsLeft>0)return fail('File the minimum evidence for this act first.')
+   const a=catalog[r.id].acts[r.index]
    if(!Array.isArray(m.values)||m.values.length!==a.answers.length||!a.answers.every((xs,j)=>typeof m.values[j]==='string'&&norm(xs.join(' '))===norm(m.values[j])))return fail('That theory leaves a contradiction. Try another combination.')
    r.points=(r.points||0)+100-15*r.hints;r.solved=true
   }else if(m.type==='next'&&r.solved&&r.index<3){

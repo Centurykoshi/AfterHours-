@@ -1,7 +1,7 @@
 // Real room correspondence + private per-case study log. Solo never calls API.
 // Browser native APIs must be invoked on their real global receiver, not env.
 const MAX=400,LIMIT=100,WAIT=12000,PENDING=16,CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u,ID=/^[A-Za-z0-9_-]{8,80}$/
-const idOK=v=>typeof v==='string'&&ID.test(v),seatOK=v=>v===0||v===1,caseOK=v=>Number.isInteger(v)&&v>=0&&v<=9,versionOK=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(v)
+const idOK=v=>typeof v==='string'&&ID.test(v),seatOK=v=>v===0||v===1,caseOK=v=>Number.isInteger(v)&&v>=0&&v<=12,versionOK=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(v)
 export function normalizeRoomText(v){if(typeof v!=='string'||v.length>800)return null;const t=v.replace(/\r\n?/g,'\n').trim();return t&&!CONTROL.test(t)&&Array.from(t).length<=MAX?t:null}
 function validReceipt(m){const text=normalizeRoomText(m?.text);return m&&idOK(m.id)&&idOK(m.clientId)&&seatOK(m.seat)&&Number.isSafeInteger(m.seq)&&m.seq>0&&text===m.text?{id:m.id,clientId:m.clientId,seat:m.seat,seq:m.seq,text}:null}
 const defaultEnv={fetcher:(...a)=>globalThis.fetch(...a),setTimer:(...a)=>globalThis.setTimeout(...a),clearTimer:(...a)=>globalThis.clearTimeout(...a),makeId:()=>globalThis.crypto.randomUUID(),isOnline:()=>globalThis.navigator?.onLine!==false,isVisible:()=>!globalThis.document?.hidden,sessionStore:()=>globalThis.sessionStorage,localStore:()=>globalThis.localStorage,withLock:(key,fn)=>globalThis.navigator?.locks?.request?globalThis.navigator.locks.request(key,fn):Promise.resolve().then(fn)}

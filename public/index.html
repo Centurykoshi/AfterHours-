@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>After Hours · Lantern Quay</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:15px/1.48 system-ui;color:#fff4d8;background:#427b8c;overflow:hidden}#world,#markers{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#markers{pointer-events:none}
-button,input,select,textarea{color:inherit;font:inherit;border-radius:11px;border:1px solid #ffffff33;padding:11px 15px;background:#ffffff0c}button,select{cursor:pointer;font-size:14px;font-weight:650}button:hover,select:hover{background:#406064}button:active{scale:.98}option{background:#17333b}button.hot,.chosen,#act{background:#ffce66;color:#182d34;border-color:#ffda88}.hot:hover,.chosen:hover{background:#ffdf92}
+button,input,select,textarea{color:inherit;font:inherit;border-radius:11px;border:1px solid #ffffff33;padding:11px 15px;background:#ffffff0c}button,select{cursor:pointer;font-size:14px;font-weight:650}button:hover,select:hover{background:#406064}button:active{scale:.98}select{color-scheme:light}select option,select optgroup{background-color:#fff9eb;color:#253d38}select option:checked{background-color:#285449;color:#fff9eb}@media(forced-colors:active){select option,select optgroup{background-color:Canvas;color:CanvasText}select option:checked{background-color:Highlight;color:HighlightText}}button.hot,.chosen,#act{background:#ffce66;color:#182d34;border-color:#ffda88}.hot:hover,.chosen:hover{background:#ffdf92}
 .glass,.mark,#act,#toast:not(:empty){box-shadow:0 6px 24px #25192e38,0 1px 4px #25192e33;border:1px solid #ffffff27} .glass,.mark,#toast{background:#112933f5;border-radius:18px}
 h1,h2,h3,p{margin:0}h1,h2{font: bold 36px/1.08 Georgia;letter-spacing:-1px}small{color:#ffcf75;text-transform:uppercase;letter-spacing:2px;font:bold 11px/1.4 monospace}
 header,nav,#dock,#tips,#act,#joy,#toast{position:fixed}header,nav,#dock,.row{display:flex;align-items:center;gap:10px}header{top:22px;left:22px;padding:14px 19px}nav{right:22px;top:22px;padding:7px}#dock,#tips,#act,#toast{bottom:4vh;left:50%;transform:translateX(-50%);white-space:nowrap}#dock{padding:18px;gap:20px}#dock small{display:block;margin-bottom:7px}#dock select{width:100%}#dock .row{gap:6px}#dock .row:last-child{align-self:end}#pitch{font-size:13px;margin-top:5px;max-width:310px;color:#eee2cc}#tips{padding:10px 16px;font-size:13px}#act{bottom:13vh;font-size:16px}#toast:not(:empty){bottom:21%;padding:12px 18px;white-space:normal;width:max-content;max-width:90%;text-align:center;pointer-events:none}
@@ -320,7 +320,7 @@ nav button,#dock button,.glass button,#act,.map button,.journal button,.settings
   <path d="m16.5 9.5 5 5" />
 </svg></button>
 <section id="dock" class="glass lobby">
-<div class="folder"><div class="row"><button id="back" aria-label="Previous case"><svg class="ico arrow-left" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
+<div class="folder"><select id="category" aria-label="Case category"></select><div class="row"><button id="back" aria-label="Previous case"><svg class="ico arrow-left" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
   width="24"
   height="24"
   viewBox="0 0 24 24"
@@ -332,7 +332,7 @@ nav button,#dock button,.glass button,#act,.map button,.journal button,.settings
 >
   <path d="m12 19-7-7 7-7" />
   <path d="M19 12H5" />
-</svg></button><div class="choose"><small id="number">Case 01 / 09</small><h2 id="title">Opening files…</h2><select aria-label="Choose case" id="cases"></select></div><button id="forward" aria-label="Next case"><svg class="ico arrow-right" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
+</svg></button><div class="choose"><small id="number">Case library</small><h2 id="title">Opening files…</h2><select aria-label="Choose case" id="cases"></select></div><button id="forward" aria-label="Next case"><svg class="ico arrow-right" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
   width="24"
   height="24"
   viewBox="0 0 24 24"
@@ -361,7 +361,7 @@ nav button,#dock button,.glass button,#act,.map button,.journal button,.settings
   <path d="M16 17h4" />
   <path d="M4 13h4" />
 </svg>Play solo</button><div class="row"><button id="host">Host duo</button><button id="join">Join duo</button></div><button id="resume-online" hidden>Resume online room</button><button id="recover-online" type="button">Recover pending room</button><p id="local-mode" style="font-size:12px;line-height:1.45;margin:8px 0 0">Solo saves locally. Invite a partner by room code.</p></div></section>
-<header class="glass game"><div><small id="location"></small><div id="meta"></div><div id="counts"></div><div class="case-track"><div class="case-meta-line"><span id="caseprogress"></span><span id="score">0 pts</span></div><button id="objective" type="button" aria-label="Open current case objective"></button><div id="online-state" hidden><div class="connection-copy"><span id="online-label" role="status" aria-live="polite"></span><small id="online-peer"></small></div><button id="online-retry" type="button" hidden>Retry connection</button></div></div></div></header>
+<header class="glass game"><div><small id="location"></small><div id="meta"></div><div id="counts"></div><div class="case-track"><div id="assignment"><span id="field-role"></span><button id="quick-hint" aria-label="Open free field hint">Hint</button></div><div class="case-meta-line"><span id="caseprogress"></span><span id="score">0 pts</span></div><button id="objective" type="button" aria-label="Open current case objective"></button><div id="online-state" hidden><div class="connection-copy"><span id="online-label" role="status" aria-live="polite"></span><small id="online-peer"></small></div><button id="online-retry" type="button" hidden>Retry connection</button></div></div></div></header>
 <nav class="game glass"><button id="code"></button><button id="map" hidden aria-label="Town map">Map</button><button id="radio">Radio</button><button id="deduce">Deduce</button><button id="journal" class="hot"><svg class="ico notebook-pen" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
   width="24"
   height="24"

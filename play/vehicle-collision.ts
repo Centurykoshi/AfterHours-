@@ -105,3 +105,42 @@ export function canEnterVehicle(b,x,z,accept,r=pedestrianRadius){
  }
  return false
 }
+
+// The stick describes a world-space destination. Back out instead of
+// trying to rotate the entire wheelbase through a wall or parked car.
+export function bikeStep(x,z,yaw,velocity,dx,dz,dt,clear){
+ const mag=Math.hypot(dx,dz),input=Math.min(1,mag)
+ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+ let turn=mag?wrap(Math.atan2(dx,dz)-yaw):0
+ const reverse=Math.abs(turn)>2.28
+ if(reverse)turn=wrap(turn+Math.PI)
+ const target=input*(reverse?-3.6:14)*Math.max(0,Math.cos(turn))
+ const rate=velocity*target<0||!mag?7:4
+ let speed=velocity+(target-velocity)*(1-Math.exp(-dt*rate))
+ if(Math.abs(speed)<.015)speed=0
+ const limit=dt*(4.2-Math.min(1,Math.abs(speed)/14)*2.1)
+ const delta=Math.min(limit,Math.max(-limit,turn))
+ // Check the entire short arc as well as the translation. If rotation
+ // fails, the original heading can still roll away from the obstacle.
+ let heading=yaw
+ if(delta&&clear(x,z,yaw+delta*.5)&&clear(x,z,yaw+delta))heading=yaw+delta
+ const dist=speed*dt
+ function canRoll(h,d){
+  const a=Math.sin(h)*d,b=Math.cos(h)*d
+  return (Math.abs(d)<.13||clear(x+a*.5,z+b*.5,h))&&clear(x+a,z+b,h)
+ }
+ // Keep walking the bike back while the bars are pinned. Otherwise each
+ // lateral input brakes the previous reverse step and stalls at the wall.
+ if(heading===yaw&&Math.abs(turn)>1.15&&Math.abs(speed)<1.6&&!reverse&&canRoll(yaw,-1.45*dt)){
+  return {x:x-Math.sin(yaw)*1.45*dt,z:z-Math.cos(yaw)*1.45*dt,yaw,speed:-1.45,hit:0}
+ }
+ if(dist&&canRoll(heading,dist))return {x:x+Math.sin(heading)*dist,z:z+Math.cos(heading)*dist,yaw:heading,speed,hit:0}
+ if(dist&&heading!==yaw&&canRoll(yaw,dist))return {x:x+Math.sin(yaw)*dist,z:z+Math.cos(yaw)*dist,yaw,speed,hit:0}
+ // A broadside request in a tight space lets the rider paddle backwards
+ // by a few centimetres per frame until there is room to steer.
+ if(mag&&heading===yaw&&Math.abs(turn)>.55){
+  const d=-1.45*dt
+  if(canRoll(yaw,d))return {x:x+Math.sin(yaw)*d,z:z+Math.cos(yaw)*d,yaw,speed:-1.45,hit:0}
+ }
+ return {x,z,yaw:heading,speed:0,hit:Math.abs(speed)}
+}

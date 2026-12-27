@@ -10,7 +10,7 @@ for(const k of modules){const data=k.startsWith('three')?read('play/'+k+'.js'):s
 for(const name of ['case-adapter','strip-table','pending-seat-claim'])copyFileSync('play/'+name+'.mjs',root+'/'+name+'.mjs')
 const worker=read('worker.js'), marker='\nexport default {async fetch(request,env){'
 if(worker.split(marker).length!==2)throw Error('Worker entry changed; review exact rules export.')
-writeFileSync(root+'/local-rules.js','const books='+read('cases.json')+';const interviews='+read('interviews.json')+ ';const murderCase='+read('murder-case.json')+';\n'+read('murder-engine.js')+'\n'+read('murder-save-validator.js')+'\n'+worker.split(marker)[0]+'\nexport {processAction,validSoloCaseExtension}; export const caseCount=books.length+1;\n')
+writeFileSync(root+'/local-rules.js','const books='+read('cases.json')+';const interviews='+read('interviews.json')+ ';const murderCase='+read('murder-case.json')+';\n'+read('server/case-library.mjs').split('export {')[0]+'\nconst catalog=[...books,murderCase,...newStories];\n'+read('murder-engine.js')+'\n'+read('murder-save-validator.js')+'\n'+worker.split(marker)[0]+'\nexport {processAction,validSoloCaseExtension}; export const caseCount=catalog.length; export {progressFields};\n')
 for(const name of ['index','updates'])copyFileSync('public/'+name+'.html',root+'/'+name+'.html')
 writeFileSync(root+'/index.html',read('public/index.html').replace('</head>',()=>'<style>'+read('public/paper.css')+'</style></head>'))
 for(const name of ['door','quay','broadcast'])copyFileSync('play/'+name+'.mp3',root+'/'+name+'.mp3')

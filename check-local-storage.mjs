@@ -13,7 +13,7 @@ const storage=new MemoryStorage();let lockTail=Promise.resolve()
 const lock=fn=>{const t=lockTail.then(fn);lockTail=t.catch(()=>{});return t}
 let action=createLocalAction({storage,lock}),checks=0
 const ok=(x,msg)=>{assert.ok(x,msg);checks++},eq=(a,b,msg)=>{assert.deepEqual(a,b,msg);checks++}
-eq((await action({type:'menu'})).cases.length,10)
+eq((await action({type:'menu'})).cases.length,13)
 eq((await action({type:'create',id:0,solo:false})).type,'error')
 eq((await action({type:'join',code:'123ABC'})).type,'error')
 for(const [id,b] of books.entries()){

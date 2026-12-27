@@ -37,7 +37,7 @@ const connect=async(u,f,ids)=>{
  let before=await get(u);let after=await run(u,'murder-connect',{conclusionId:f,recordIds:ids});eq(after.type,'room');eq(after.points,before.points+10);yes(find(after,f).formed);eq(find(after,f).recordIds,ids);
  eq((await run(u,'murder-connect',{conclusionId:f,recordIds:ids})).version,after.version)
 }
-const menu=await call('menu');eq(menu.cases.length,10);eq(menu.cases.at(-1).id,9);yes(menu.cases.at(-1).featured)
+const menu=await call('menu');eq(menu.cases.length,13);eq(menu.cases[9].id,9);yes(menu.cases[9].featured)
 const truth=c.solution;
 const vote={suspect:truth.suspect,motive:truth.motive,falseAlibi:truth.falseAlibi,proofIds:c.accusation.requiredProof};
 for(const solo of [true,false])for(const variant of [0,1]){

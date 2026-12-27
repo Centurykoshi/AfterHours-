@@ -5,7 +5,7 @@ const codePattern=/^[A-HJ-NP-Z2-9]{6}$/
 const claimPattern=/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/
 const key='after-hours.online.pending.v1',lastKey='onlinePendingLast'
 const MAX=16,TTL=15*60*1000
-const validCase=id=>Number.isInteger(id)&&id>=0&&id<=9
+const validCase=id=>Number.isInteger(id)&&id>=0&&id<=12
 const validAvatar=x=>x===0||x===1
 function secureClaim(){
  const bytes=crypto.getRandomValues(new Uint8Array(32))

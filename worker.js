@@ -22,8 +22,7 @@ function witnessTimes(status){
 }
 function spots(r,i,j){
  const result=[]
- books[r.id].acts[j].clues.forEach((lines,seat)=>{
- if(!r.solo&&i!==seat)return
+ catalog[r.id].acts[j].clues.forEach((lines,seat)=>{
  const n=Math.min(6,lines.length)
  for(let k=0;k<n;k++){
  const id=clueSpot(j,seat,k)
@@ -37,7 +36,7 @@ function topics(r,j){return interviews[r.id]?.[j]??[]}
 function topicStatus(r,j,id){return r.interviews?.[j]?.[id]??null}
 function accessible(r,i,t){return r.solo||t.seat===i}
 function foundEvidence(r,i,j){
- const act=books[r.id].acts[j],found=[]
+ const act=catalog[r.id].acts[j],found=[]
  act.clues.forEach((lines,seat)=>{
   if(!r.solo&&seat!==i)return
   const n=Math.min(6,lines.length)
@@ -58,16 +57,20 @@ function interviewView(r,i,j){
    ...(heard&&!challenged&&active?{evidenceOptions:foundEvidence(r,i,j)}:{evidenceOptions:[]})}
  })
  // Only the status of a partner's successful cross-check is shared. Their
- // private clue text, claim, correction and target remain private.
+ // claim, correction and target remain private.
  const corroborated=available.filter(t=>topicStatus(r,j,t.id)?.challenged&& !accessible(r,i,t)).map(t=>{const at=topicStatus(r,j,t.id)?.challengedAt;return {id:t.id,title:t.title,venue:t.venue,seat:t.seat,...(validTime(at)?{challengedAt:at}:{})}})
  return {interviews:visible,corroborated}
 }
-// Each detective contributes roughly 45% of their own leads. Extra finds still earn points.
-function leadsLeft(r,i,j){
- const list=spots(r,i,j)
- return Math.max(0,Math.round(list.length*0.45)-list.filter(s=>s.found).length)
+// Pool the former quotas so existing rooms keep the same target.
+function evidenceProgress(r,j){
+ const counts=catalog[r.id].acts[j].clues.map(lines=>Math.min(6,lines.length))
+ const quota=n=>Math.round(n*0.45)
+ const evidenceTarget=r.solo?quota(counts[0]+counts[1]):quota(counts[0])+quota(counts[1])
+ const evidenceCount=j===r.index?new Set(r.found||[]).size:Object.keys(r.foundMeta?.[j]||{}).length
+ return {evidenceTarget,evidenceCount,leadsLeft:Math.max(0,evidenceTarget-evidenceCount)}
 }
 function choices(b,a,j){
+ if(a.options)return a.options.map(options=>({count:1,options}))
  const extras=[
  [['Arch','Mint','Stable','Well','Cinema','Pantry','Jetty','Gate'],['Drum','Rose','Pearl','Kite','Bell','Moon'],['23:27','23:32','23:37','23:42','23:47']],
  [['Clove','Fennel','Lemon','Ginger','Almond','Chilli'],['Lift','Kitchen','Studio','Bar','Roof','Lobby','Garage','Pool'],['The','staff','entire','night','day','chief','only','editor']],
@@ -76,22 +79,25 @@ function choices(b,a,j){
  return a.answers.map((xs,k)=>({count:xs.length,options:[...new Set([...xs,...(j===3&&extras[books.indexOf(b)]?extras[books.indexOf(b)][k]:xs.every(x=>b.cast.includes(x))?b.cast:[])])].sort()}))
 }
 function view(r,i,version){
+ return {...caseView(r,i,version),originalCase:r.originalCase??r.id,caseEpoch:r.caseEpoch||0,pausedCases:Object.keys(r.savedCases||{}).map(Number)}
+}
+function caseView(r,i,version){
  if(r.caseMode===MURDER_MODE)return murderView(r,i,version)
- const b=books[r.id]
+ const b=catalog[r.id]
  const pages=b.acts.slice(0,r.index+1).map((a,j)=>({
    choices:choices(b,a,j),name:a.name,scene:a.scene,rules:a.rules,fun:a.fun,fields:a.fields,
    spots:spots(r,i,j),
-   leadsLeft:leadsLeft(r,i,j),sharedClues:r.solo?[]:spots(r,1-i,j).filter(s=>s.found&&s.foundAt),
+   ...evidenceProgress(r,j),
    ...interviewView(r,i,j),
    hints:a.hints.slice(0,j===r.index?r.hints:0),
    ...(j<r.index||r.solved?{answers:a.answers.map(xs=>xs.join(' · ')),proof:a.proof,reveal:a.reveal}:{})
  }))
- return {type:'room',version,points:r.points||0,born:r.born,partner:r.pos?.[1-i]??null,avatar:(i+(r.avatar||0))%2,otherLeft:r.solo?0:leadsLeft(r,1-i,r.index),solo:r.solo,id:r.id,title:b.title,cast:b.cast,role:r.solo?'Both case files':b.roles[i],seat:i,code:r.code,key:r.keys[i],online:r.keys.length===2,ready:r.ready,notes:r.notes,pages}
+ return {type:'room',version,points:r.points||0,born:r.born,partner:r.pos?.[1-i]??null,avatar:(i+(r.avatar||0))%2,otherLeft:0,solo:r.solo,id:r.id,title:b.title,cast:b.cast,role:r.solo?'Both case files':b.roles[i],seat:i,code:r.code,key:r.keys[i],online:r.keys.length===2,ready:r.ready,notes:r.notes,pages}
 }
 async function processAction(db,m){
  const now=Date.now()
- if(m.type==='menu')return {type:'menu',cases:[...books.map(({title,hook})=>({title,hook})),{id:murderCase.id,title:murderCase.title,hook:murderCase.hook,mode:'murder',featured:true}]}
- if(m.type==='create'&&Number.isInteger(m.id)&&(books[m.id]||m.id===murderCase.id)){
+ if(m.type==='menu')return caseMenu(catalog)
+ if(m.type==='create'&&Number.isInteger(m.id)&&(catalog[m.id]||m.id===murderCase.id)){
   await db.prepare('DELETE FROM rooms WHERE expires < ?').bind(now).run()
   const code=key().slice(0,6).toUpperCase()
   const r={born:now,points:0,avatar:m.avatar===1?1:0,id:m.id,code,solo:m.solo===true,index:0,keys:[key()],ready:[false,false],solved:false,hints:0,notes:[]}
@@ -108,6 +114,11 @@ async function processAction(db,m){
   let i=r.keys.indexOf(m.key)
   if(i<0&&m.type==='join'&&!m.key&&!r.solo&&r.keys.length===1){i=1;r.keys.push(key())}
   else if(i<0)return fail('Seats reserved. Check your room code.')
+  else if(m.type==='switch-case'){
+   if(i!==0)return fail('Only the host can change the investigation.')
+   if(!Number.isInteger(m.id)||!catalog[m.id]||m.caseEpoch!==(r.caseEpoch||0)||m.id===r.id)return fail('Choose another case from the current room.')
+   changeCase(r,m.id,murderInitial)
+  }else if(!['join','sync','walk','vehicle-enter','vehicle-exit'].includes(m.type)&&(m.caseEpoch??0)!==(r.caseEpoch||0))return fail('Case changed. Reopen the case file.')
   else if(m.type==='note'){
    const hasId=Object.hasOwn(m,'noteId')
    if(typeof m.text!=='string'||!m.text.trim()||!Number.isInteger(m.index)||m.index<0||m.index>3)return fail('Enter a valid note and retry.')
@@ -163,8 +174,8 @@ async function processAction(db,m){
   }else if(m.type==='hint'&&!r.solved&&m.count===r.hints)r.hints=Math.min(3,r.hints+1)
   else if(m.type==='answer'&&!r.solved){
    if(!r.solo&&r.keys.length!==2)return fail('Invite a partner first, or start a solo case.')
-   if([0,1].some(k=>leadsLeft(r,k,r.index)>0))return fail('File the minimum evidence for this act first.')
-   const a=books[r.id].acts[r.index]
+   if(evidenceProgress(r,r.index).leadsLeft>0)return fail('File the minimum evidence for this act first.')
+   const a=catalog[r.id].acts[r.index]
    if(!Array.isArray(m.values)||m.values.length!==a.answers.length||!a.answers.every((xs,j)=>typeof m.values[j]==='string'&&norm(xs.join(' '))===norm(m.values[j])))return fail('That theory leaves a contradiction. Try another combination.')
    r.points=(r.points||0)+100-15*r.hints;r.solved=true
   }else if(m.type==='next'&&r.solved&&r.index<3){

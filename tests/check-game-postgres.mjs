@@ -3,8 +3,8 @@ import {createGameService,hashCredential,randomSeatCredential} from '../server/g
 const t=await makeTestDb(),store=createPrismaRoomStore(t.prisma),{processAction:rawCall}=createGameService(store,{allowSolo:true}),call=m=>rawCall(m?.type==='create'&&!m.createClaim?{...m,createClaim:randomSeatCredential()}:m?.type==='join'&&!m.key&&!m.joinClaim?{...m,joinClaim:randomSeatCredential()}:m),action=(u,type,p={})=>call({code:u.code,key:u.key,index:0,type,...p});
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++},ok=x=>{assert(x);n++},err=async p=>eq((await p).type,'error');
 const cases=JSON.parse(readFileSync(new URL('../server/cases.json',import.meta.url),'utf8'));
-const before=t.calls;for(const m of [null,[],{}, {type:'create',id:10,solo:false},{type:'create',id:0,solo:'false'},{type:'sync',code:'BAD'}, {type:'menu',unexpected:true},{type:'walk',code:'ABCDEF',key:'invalid',index:0,pos:[0,0,0,0]},{type:'murder-vote',code:'ABCDEF',key:randomSeatCredential(),index:0,suspect:'x',motive:'x',falseAlibi:'x',proofIds:['x','x']}])await err(call(m));
-eq(t.calls,before);eq((await call({type:'menu',index:-1})).cases.length,10);eq(t.calls,before);
+const before=t.calls;for(const m of [null,[],{}, {type:'create',id:13,solo:false},{type:'create',id:0,solo:'false'},{type:'sync',code:'BAD'}, {type:'menu',unexpected:true},{type:'walk',code:'ABCDEF',key:'invalid',index:0,pos:[0,0,0,0]},{type:'murder-vote',code:'ABCDEF',key:randomSeatCredential(),index:0,suspect:'x',motive:'x',falseAlibi:'x',proofIds:['x','x']}])await err(call(m));
+eq(t.calls,before);eq((await call({type:'menu',index:-1})).cases.length,13);eq(t.calls,before);
 const network=createGameService(store).processAction;await err(network({type:'create',id:9,solo:true,createClaim:randomSeatCredential()}));eq(t.calls,before);
 const first=await call({type:'create',id:9,solo:false,avatar:1,index:-1});eq(first.type,'room');ok(/^[A-HJ-NP-Z2-9]{6}$/.test(first.code));ok(/^[A-Za-z0-9_-]{43}$/.test(first.key));eq(first.seat,0);
 const concurrent=await Promise.all([call({type:'join',code:first.code,index:-1}),call({type:'join',code:first.code,index:-1})]);eq(concurrent.filter(x=>x.type==='room').length,1);eq(concurrent.filter(x=>x.type==='error').length,1);const partner=concurrent.find(x=>x.type==='room');eq(partner.seat,1);ok(partner.key!==first.key);
@@ -23,8 +23,9 @@ for(const solo of [true,false])for(const [id,b] of cases.entries()){
  const room=await call({type:'create',id,solo});let x=room,y=solo?room:await call({type:'join',code:room.code});
  for(const [index,act] of b.acts.entries()){
   const run=(u,type,p={})=>action(u,type,{index,...p});
-  for(const u of solo?[x]:[x,y]){const page=(await run(u,'sync')).pages[index];eq(page.answers,undefined);ok(page.spots.every(s=>!s.lines.length));
-   for(const s of page.spots)eq((await run(u,'find',{spot:s.id})).type,'room');const after=(await run(u,'sync')).pages[index];eq(after.spots.flatMap(s=>s.lines).sort(),(solo?act.clues.flat():act.clues[u===x?0:1]).slice().sort());}
+  const page=(await run(x,'sync')).pages[index];eq(page.answers,undefined);ok(page.spots.every(s=>!s.lines.length));
+  for(const [k,s] of page.spots.entries())eq((await run(k%2?y:x,'find',{spot:s.id})).type,'room')
+  for(const u of solo?[x]:[x,y]){const after=(await run(u,'sync')).pages[index];eq(after.spots.flatMap(s=>s.lines).sort(),act.clues.flat().sort());eq(after.leadsLeft,0)}
   await err(run(x,'answer',{values:['wrong']}));const values=act.answers.map(v=>v.join(' '));const solved=await Promise.all([run(x,'answer',{values}),run(solo?x:y,'answer',{values})]);ok(solved.every(r=>r.pages[index].answers));eq(solved[0].points,solved[1].points);
   if(index<3){if(solo)await run(x,'next');else await Promise.all([run(x,'next'),run(y,'next')]);eq((await run(x,'sync')).pages.length,index+2);}
  }

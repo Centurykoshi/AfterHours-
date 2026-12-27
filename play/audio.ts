@@ -21,6 +21,8 @@ control.onclick=()=>{
  if(enabled)begin()
  else{track.pause();door.pause();context?.suspend()}
 }
+document.addEventListener('pointerdown',()=>{if(enabled&&!context)begin()},{capture:true})
+document.addEventListener('keydown',()=>{if(enabled&&!context)begin()},{capture:true})
 document.addEventListener('click',e=>{if(!control.contains(e.target as Node))begin()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)track.pause();else if(started&&enabled)begin()})
 function ping(hz,offset,span){
@@ -28,13 +30,38 @@ function ping(hz,offset,span){
  o.frequency.value=hz;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.075,t+.009);g.gain.exponentialRampToValueAtTime(.0001,t+span)
  o.connect(g).connect(context.destination);o.start(t);o.stop(t+span)
 }
+// A single reusable noise sample, shaped differently for paper, pencil and stamp.
+let paperBuffer,lastPaper=-1
+function stationery(kind){
+ const now=context.currentTime
+ if(now-lastPaper<.06)return
+ lastPaper=now
+ if(!paperBuffer){
+  paperBuffer=context.createBuffer(1,Math.ceil(context.sampleRate*.36),context.sampleRate)
+  const samples=paperBuffer.getChannelData(0)
+  for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
+ }
+ function stroke(delay,duration,from,to,volume){
+  const source=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain(),at=now+delay
+  source.buffer=paperBuffer;filter.type='bandpass';filter.Q.value=.85
+  filter.frequency.setValueAtTime(from,at);filter.frequency.exponentialRampToValueAtTime(to,at+duration)
+  gain.gain.setValueAtTime(.0001,at);gain.gain.linearRampToValueAtTime(volume,at+duration*.16);gain.gain.exponentialRampToValueAtTime(.0001,at+duration)
+  source.connect(filter).connect(gain).connect(context.destination);source.start(at,Math.random()*.04,duration)
+ }
+ if(kind==='stamp'){stroke(0,.115,420,100,.58);stroke(.012,.068,1450,420,.12);return}
+ if(kind==='pencil'){for(const i of [0,1,2])stroke(i*.074,.059,2700+i*300,1300,.075);return}
+ stroke(0,.18,780,3900,.17);stroke(.066,.22,3800,670,.12)
+}
+
 let last=0
 function emitCue(kind:string){try{document.dispatchEvent(new CustomEvent('quay:cue',{detail:kind}))}catch{}}
 export function fx(kind:string){
- if(['door','find','solve','paper'].includes(kind))emitCue(kind)
+ if(['door','find','solve','paper','pencil','stamp'].includes(kind))emitCue(kind)
  if(!enabled||!context||document.hidden)return
+ if(['paper','pencil','stamp'].includes(kind))return stationery(kind)
  if(kind==='door'){door.currentTime=0;door.play().catch(()=>{});return}
  if(kind==='find'||kind==='solve'){
+ stationery('stamp')
  const notes=kind==='find'?[740,988]:[523,659,784,1046]
  notes.forEach((n,i)=>ping(n,i*.105,.58));return
  }

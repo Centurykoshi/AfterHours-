@@ -86,7 +86,7 @@ function mergeStatic(parent){
 }
 function bikeModel(color,night){
  const g=new T.Group(),body=group(g),silver=steel,head=night?gold:'#f6e1ad'
- disc(body,0,0,1.48,.55)
+
  wheel(g,-.88,.44,0,.43,.19,true,-1,false)
  const front=wheel(g,.88,.44,0,.43,.17,true,1,true).pivot
  const fork=group(front,-.88,-.44,0)
@@ -216,4 +216,15 @@ function instantiate(key,create){
  return g
 }
 export function createCarVisual(color,own,variant,night){return instantiate(`car/${color}/${own}/${variant}/${night}`,()=>carModel(color,own,variant,night))}
-export function createBikeVisual(color,night){return instantiate(`bike/${color}/${night}`,()=>bikeModel(color,night))}
+export function createBikeVisual(color,night){
+ const frame=instantiate(`bike/${color}/${night}`,()=>bikeModel(color,night))
+ const root=new T.Group()
+ root.add(frame)
+ const contacts=[-.88,.88].map(x=>{
+  const mark=disc(root,x,0,.237,.121)
+  mark.scale.y=.004
+  return mark
+ })
+ root.userData={frame,contacts,wheels:frame.userData.wheels,steering:frame.userData.steering}
+ return root
+}

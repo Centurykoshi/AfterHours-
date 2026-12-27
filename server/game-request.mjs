@@ -8,18 +8,19 @@ const int=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
 const str=(x,n)=>typeof x==='string'&&x.length>=1&&x.length<=n;
 const stringList=(x,n,len=64)=>Array.isArray(x)&&x.length>=1&&x.length<=n&&x.every(v=>str(v,len));
 const uniqueIds=(x,n)=>stringList(x,n)&&x.every(id)&&new Set(x).size===x.length;
-const fields={menu:[],create:['id','avatar','solo','createClaim'],join:['joinClaim'],sync:[],walk:['pos','moveSeq'],'vehicle-enter':['vehicle','pos','moveSeq'],'vehicle-exit':['vehicle','pos','park','moveSeq'],find:['spot'],interview:['topic'],challenge:['topic','evidence'],hint:['count'],answer:['values'],next:[],note:['text','noteId'],'murder-examine':['recordId','area','marker','person'],'murder-record':['recordId','detail'],'murder-share':['recordId'],'murder-connect':['conclusionId','recordIds'],'murder-reconstruct':['recordIds','start','end','entry','exit','badge'],'murder-hint':[],'murder-vote':['suspect','motive','falseAlibi','proofIds']};
-const base=new Set(['type','index','code','key','version']);
+const fields={'switch-case':['id'],menu:[],create:['id','avatar','solo','createClaim'],join:['joinClaim'],sync:[],walk:['pos','moveSeq'],'vehicle-enter':['vehicle','pos','moveSeq'],'vehicle-exit':['vehicle','pos','park','moveSeq'],find:['spot'],interview:['topic'],challenge:['topic','evidence'],hint:['count'],answer:['values'],next:[],note:['text','noteId'],'murder-examine':['recordId','area','marker','person'],'murder-record':['recordId','detail'],'murder-share':['recordId'],'murder-connect':['conclusionId','recordIds'],'murder-reconstruct':['recordIds','start','end','entry','exit','badge'],'murder-hint':[],'murder-vote':['suspect','motive','falseAlibi','proofIds']};
+const base=new Set(['type','caseEpoch','index','code','key','version']);
 const bad=error=>({ok:false,error});
 export function validateGameAction(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.type!=='string'||!Object.hasOwn(fields,input.type))return bad('Unknown or invalid room action.');
  const m={...input},t=m.type;
  if(Object.keys(m).some(k=>!base.has(k)&&!fields[t].includes(k)))return bad('Invalid room action fields.');
+ if(m.caseEpoch!==undefined&&!int(m.caseEpoch,0,2147483646))return bad('Invalid case revision.')
  if(m.index!==undefined&&!int(m.index,-1,3))return bad('Invalid case position.');
  if(m.version!==undefined&&!int(m.version,0,2147483646))return bad('Invalid room revision.');
  if(t==='menu')return {ok:true,value:{type:'menu'}};
  if(t==='create'){
-  if(!int(m.id,0,9)||(m.avatar!==undefined&&!int(m.avatar,0,1))||typeof m.solo!=='boolean')return bad('Choose a valid investigation.');
+  if(!int(m.id,0,12)||(m.avatar!==undefined&&!int(m.avatar,0,1))||typeof m.solo!=='boolean')return bad('Choose a valid investigation.');
   if(!validSeatClaim(m.createClaim))return bad('Refresh this game to securely open a recoverable shared room.');
   return {ok:true,value:{type:t,id:m.id,avatar:m.avatar??0,solo:m.solo,createClaim:m.createClaim}};
  }
@@ -33,6 +34,7 @@ export function validateGameAction(input){
  }else if(typeof m.key!=='string'||!credentialPattern.test(m.key))return bad('A valid seat credential is required.');
  if(!['join','sync'].includes(t)&&!int(m.index,0,3))return bad('Choose an active case position.');
  switch(t){
+  case 'switch-case':if(!int(m.id,0,12))return bad('Invalid case.');break;
   case 'walk':case 'vehicle-enter':case 'vehicle-exit':
    if(!int(m.moveSeq,0,2147483646)||!Array.isArray(m.pos)||![4,5].includes(m.pos.length)||!m.pos.every(x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<240)||!int(m.pos[0],-1,13)||(m.pos.length===5&&!int(m.pos[4],0,3)))return bad('Invalid movement update.');
    if(t!=='walk'&&(!int(m.vehicle,1,3)||m.pos.length!==5||m.pos[0]!==-1||m.pos[4]!==0))return bad('Invalid shared vehicle action.');
