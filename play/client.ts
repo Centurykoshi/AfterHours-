@@ -1,3 +1,4 @@
+import {announce,recordedLine,voiceButton,stopRecording} from './recordings.js'
 import {setupCall} from './call.js'
 import {durableSession as sessionStorage, safeResume, storageNotice} from './local-storage.js'
 import {localAction} from './local-action.js'
@@ -42,6 +43,7 @@ function paintRoomConnection(){
 }
 function connection(ok){
  if(transportMode!=='online')return
+ if(!ok&&!onlineFailed)announce('Connection interrupted. Please retry.')
  onlineFailed=!ok
  if(ok){onlineLast=Date.now();onlineUnavailable=false}
  paintRoomConnection()
@@ -192,21 +194,24 @@ function replayHelp(){
  else{try{localStorage.removeItem(guideSeenKey)}catch{};tell('Guide will show in your next new case.');panel.close()}
 }
 function settings(){
- show('settings','<small>After Hours · Preferences</small><h2>Accessibility & help</h2><section class="setting-group"><h3>Interface size</h3><label for="ui-scale">Reading and control text</label><select id="ui-scale"><option value="100">Standard · 100%</option><option value="115">Larger · 115%</option><option value="130">Large · 130%</option></select><p>Game camera and map geometry stay unchanged.</p></section><section class="setting-group"><label class="setting-check"><span><b>High contrast interface</b><small>Stronger panels, text and focus indicators</small></span><input type="checkbox" id="ui-contrast"></label><label class="setting-check"><span><b>Nonverbal captions</b><small>Door, evidence, journal and collision cues; works muted</small></span><input type="checkbox" id="ui-captions"></label></section><section class="setting-group"><h3>First-room guide</h3><p>Step-by-step help follows the actual clue and journal actions. Replay without losing the case.</p><button id="settings-replay">'+(room?'Replay guide':'Show guide next case')+'</button></section><div class="settings-footer"><button id="settings-reset">Restore defaults</button><button id="settings-done" class="hot">Done</button></div><p id="settings-saved" role="status"></p>')
+ show('settings','<small>After Hours · Preferences</small><h2>Accessibility & help</h2><section class="setting-group"><h3>Interface size</h3><label for="ui-scale">Reading and control text</label><select id="ui-scale"><option value="100">Standard · 100%</option><option value="115">Larger · 115%</option><option value="130">Large · 130%</option></select><p>Game camera and map geometry stay unchanged.</p></section><section class="setting-group"><label class="setting-check"><span><b>High contrast interface</b><small>Stronger panels, text and focus indicators</small></span><input type="checkbox" id="ui-contrast"></label><label class="setting-check"><span><b>Nonverbal captions</b><small>Door, evidence, journal and collision cues; works muted</small></span><input type="checkbox" id="ui-captions"></label></section><section class="setting-group"><h3>Recorded voices · elevenlabs.io</h3><label class="setting-check"><span>Spoken navigation alerts<small>Personal, noncommercial voice recordings</small></span><input type="checkbox" id="spoken-cues"></label></section><section class="setting-group"><h3>First-room guide</h3><p>Step-by-step help follows the actual clue and journal actions. Replay without losing the case.</p><button id="settings-replay">'+(room?'Replay guide':'Show guide next case')+'</button></section><div class="settings-footer"><button id="settings-reset">Restore defaults</button><button id="settings-done" class="hot">Done</button></div><p id="settings-saved" role="status"></p>')
+ $('spoken-cues').onchange=()=>{localStorage['quay.spokenCues']=$('spoken-cues').checked?'yes':'no';stopRecording()}
  const controls=()=>{
+ $('spoken-cues').checked=localStorage['quay.spokenCues']!=='no'
  $('ui-scale').value=String(accessPrefs.scale);$('ui-contrast').checked=accessPrefs.contrast;$('ui-captions').checked=accessPrefs.captions
  }
  const changed=()=>{setAccessPrefs({scale:Number($('ui-scale').value),contrast:$('ui-contrast').checked,captions:$('ui-captions').checked});$('settings-saved').textContent='Preferences updated.'}
  controls();$('ui-scale').onchange=changed;$('ui-contrast').onchange=changed;$('ui-captions').onchange=changed
- $('settings-reset').onclick=()=>{setAccessPrefs(defaultAccess);controls();$('settings-saved').textContent='Default preferences restored.'}
+ $('settings-reset').onclick=()=>{localStorage['quay.spokenCues']='yes';setAccessPrefs(defaultAccess);controls();$('settings-saved').textContent='Default preferences restored.'}
  $('settings-replay').onclick=replayHelp;$('settings-done').onclick=()=>panel.close()
 }
 function tell(text){
+ announce(text)
  clearTimeout(timer);$('toast').textContent=text
  timer=setTimeout(()=>$('toast').textContent='',4500)
 }
 function show(kind,html){
- stopReading()
+ stopReading();stopRecording()
  if(kind!==mode&&kind!=='field-note'&&kind!=='speech')fx('paper')
  if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}
  const wasOpen=panel.open,oldMode=mode
@@ -219,7 +224,7 @@ function show(kind,html){
  panel.scrollTop=0
 }
 $('close').onclick=()=>panel.close()
-panel.onclose=()=>{if(!panel.open){stopReading();mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
+panel.onclose=()=>{if(!panel.open){stopReading();stopRecording(true);mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
 panel.onclick=e=>{if(e.target===panel&&e.clientX<panel.getBoundingClientRect().left)panel.close()}
 // Every authored case is available independently. Solved markers are history, not admission.
 const unlocked=i=>Number.isInteger(i)&&i>=0&&i<$('cases').length
@@ -231,6 +236,7 @@ function listenButton(parent,label,text){
  b.onclick=()=>{
   if(b.textContent==='Stop reading'){stopReading();return}
   if(localStorage.sound==='off'){b.textContent='Enable audio first';return}
+  stopRecording()
   if(!readAloud(text,()=>{b.textContent=label})){b.textContent='English device voice unavailable';return}
   b.textContent='Stop reading'
  }
@@ -242,7 +248,7 @@ function speech(name,line,opts=[]){
  show('speech','<header class="conversation-head"><span>Conversation</span><h2 class="speaker"></h2></header><p class="dialogue-line"></p><section id="responses" aria-label="Responses"></section>')
  $('page').querySelector('.speaker').textContent=name
  $('page').querySelector('.dialogue-line').textContent=String(line??'').replace(/<br\s*\/?\s*>/gi,'\n')
- listenButton($('page').querySelector('.conversation-head'),'Listen',$('page').querySelector('.dialogue-line').textContent)
+ if(!recordedLine($('page').querySelector('.conversation-head'),line))listenButton($('page').querySelector('.conversation-head'),'Listen',$('page').querySelector('.dialogue-line').textContent)
  for(const [label,fn] of (opts.length?opts:[['Continue',()=>panel.close()]])){
  const b=document.createElement('button');b.textContent=label;b.onclick=fn;$('responses').append(b)
  }
@@ -320,7 +326,7 @@ function interact(kind,r){
 
  if(kind==='parkFirst'){tell('Park your vehicle safely before travelling.');return}
  if(kind==='travelBlocked'){tell('No clear destination nearby. Try a different entrance or street.');return}
- if(kind==='blockedVehicle'){tell('Move to a clear side. On the bike, steer straight back to reverse.');return}
+ if(kind==='blockedVehicle'){announce('No room to enter or exit here. Move to a clear side of the vehicle.');tell('Move to a clear side. On the bike, steer straight back to reverse.');return}
  if(kind==='damage'){tell('Windshield shattered · Visit Motor Works on the map for repairs.');return}
  if(kind==='host'||kind==='shelf')return visit(kind,r)
  const a=current()
@@ -874,7 +880,7 @@ function receive(r,freshClaim=false){
  }
  if(r.story){
  if(r.story.closed&&!old?.story?.closed){writeCasePref('solved'+r.id,'1');if(old)fx('solve');openStorySection('Resolution')}
- else if(!old){tell('Follow your case file to the secured crime scene.');if(!wasResume)openStorySection('Case')}
+ else if(!old){if(!wasResume)openStorySection('Case');tell('Follow your case file to the secured crime scene.')}
  else if(mode==='journal'&&panel.open&&(JSON.stringify(r.story)!==JSON.stringify(old.story)||JSON.stringify(r.notes)!==JSON.stringify(old.notes)||r.online!==old.online)){
  // Note-only updates preserve the user's current input; story changes rebuild the visible file from actual records.
  if(storySection==='Notes'&&JSON.stringify(r.story)===JSON.stringify(old.story))notes()
@@ -1077,6 +1083,11 @@ function openStoryInspection(origin,payload,id){
  workspace.innerHTML='<article class="artifact-card"><small>'+esc(isWitness?'Witness testimony':visual?.type==='photo-index'?'Photo index · recorded labels':'Physical record · readable reconstruction')+'</small><h3>'+esc(e.title)+'</h3>'+
  (isWitness?'':'<div id="story-paper-well" class="story-paper-well" tabindex="0" aria-label="Evidence record. Drag horizontally or use Left and Right to turn, or press Flip."><div id="story-paper" class="story-paper"><div id="story-paper-front" class="story-paper-face"><small>Lantern Quay · Case evidence</small><b>'+esc(e.title)+'</b><span>Turn to read the recorded details</span></div><div id="story-paper-back" class="story-paper-face" hidden><small>Source contents</small><h3>'+esc(visual?.heading||e.title)+'</h3>'+renderRows+'</div></div></div><div class="artifact-controls" aria-label="Inspect record"><button type="button" id="story-flip">Flip</button><button type="button" id="story-zoom-in">Zoom in</button><button type="button" id="story-zoom-out">Zoom out</button><button type="button" id="story-reset">Reset view</button><button type="button" id="story-alt">Read text alternative</button></div>')+
  '<section class="artifact-detail story-exact" id="story-transcript" role="region" aria-label="Exact observed source text"'+(isWitness||review?'':' hidden')+'>'+esc(e.text)+'</section></article>'
+ if(isWitness){
+  const head=$('page').querySelector('.conversation-head')
+  head.querySelector('button')?.remove()
+  voiceButton(head,'m1_testimony_'+e.id,'Listen to witness')
+ }
  let flipped=false,zoom=1,tilt=0,seen=isWitness||review,drag=null
  const controls=$('responses')
  const action=(name,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=fn;controls.append(b);return b}
@@ -1212,6 +1223,7 @@ function murderJournal(){
  if(storySection==='Resolution'&&s.closed)page='<small>Case closed · Established explanation</small><h2>'+esc(s.title)+'</h2><p class="scene-text story-exact">'+esc(s.resolution)+'</p><p class="story-exact">'+esc(s.debrief)+'</p><div class="tools">'+btn('Review findings',()=>go('Timeline'))+btn('Back to cases',quit,'hot')+'</div>'
  const scroll=mode==='journal'&&$('bookbody')?$('bookbody').scrollTop:0
  show('journal','<section class="book murder-book"><header class="bookhead"><div><small>Lantern Quay / Murder case</small><h2>'+esc(s.title)+'</h2></div><div class="story-status">'+s.records.length+' filed · '+formed.size+' findings<br><small>'+esc(r.solo?'Solo':r.role)+'</small></div></header><div class="tabs" role="navigation" aria-label="Case file">'+sections.map(x=>btn(x,()=>go(x),x===storySection?'active':'')).join('')+'</div><div id="bookbody">'+page+'</div><footer>'+btn('Map',map)+btn('Keep investigating',()=>panel.close())+btn(s.closed?'Resolution':'Accuse',()=>go(s.closed?'Resolution':'Accuse'),'hot')+'</footer></section>')
+ if(storySection==='Case')voiceButton($('bookbody').querySelector('.scene-text'),'m1_narrator_brief','Listen to briefing')
  for(const [id,fn] of buttons)$(id).onclick=()=>{if(storySame(r))fn()}
  $('bookbody').scrollTop=scroll
  if($('story-search')){

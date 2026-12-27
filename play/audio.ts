@@ -158,7 +158,7 @@ export function surroundings(outside,night,water,traffic){
  if(!ready()||context.currentTime<sceneAt)return
  sceneAt=context.currentTime+.18
  const mic=document.getElementById('mic')?.dataset?.state
- const call=!!reading||mic==='live'||mic==='muted'
+ const call=document.documentElement?.dataset?.recording==='on'||!!reading||mic==='live'||mic==='muted'
  mix.gain.setTargetAtTime(call?.46:station.paused?1:.55,context.currentTime,.1)
  track.volume=(station.paused?.21:.045)*(call?.36:1)
  station.volume=call?.33:.84
