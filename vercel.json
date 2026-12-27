@@ -1,8 +1,8 @@
 {
-  "buildCommand": "npm run build",
+  "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then node scripts/migrate-game-schema.mjs --apply-after-hours-schema-v1; else echo AFTER_HOURS_SCHEMA skipped-preview; fi && npm run build",
   "outputDirectory": "dist/public",
   "framework": null,
-  "installCommand": "",
+  "installCommand": "npm install --no-audit --no-fund",
   "cleanUrls": true,
   "headers": [
     {
