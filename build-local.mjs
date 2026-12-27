@@ -16,7 +16,7 @@ writeFileSync(root+'/credits.txt',read('play/LUCIDE-LICENSE.txt')+'\n'+read('pla
 const files=readdirSync(root).filter(f=>f!=='sw.js').sort(),version=createHash('sha256').update(files.map(f=>f+':'+createHash('sha256').update(readFileSync(root+'/'+f)).digest('hex')).join('\n')).digest('hex').slice(0,20)
 const urls=['/',...files.map(f=>'/'+f),'/updates']
 writeFileSync(root+'/sw.js',`const CACHE='after-hours-local-${version}',FILES=${JSON.stringify(urls)};
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('after-hours-local-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!FILES.includes(u.pathname))return;e.respondWith(caches.open(CACHE).then(async c=>{return await c.match(u.pathname)||fetch(e.request)}))});
 `)

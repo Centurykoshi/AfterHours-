@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const code=readFileSync('dist/public/sw.js','utf8');
+let handlers={},complete,skip=0,claimed=0,deleted=[],files=[];
+let install=new Promise(r=>{complete=r});
+let self={addEventListener:(event,fn)=>handlers[event]=fn,skipWaiting:()=>{skip++;return Promise.resolve()},clients:{claim:()=>{claimed++;return Promise.resolve()}}};
+const caches={open:async()=>({addAll:async f=>{files=f;return install}}),keys:async()=>['after-hours-local-old','other-app'],delete:async k=>{deleted.push(k)}};
+const sandbox={self,caches,URL,location:{origin:'https://example.invalid'},fetch:()=>{throw Error('unexpected fetch')}};
+vm.runInNewContext(code,sandbox);let promise;handlers.install({waitUntil:p=>{promise=p}});
+await Promise.resolve();await Promise.resolve();assert.equal(skip,0,'no early activation before complete cache');assert.equal(claimed,0);
+assert(files.includes('/client.js')&&files.includes('/local-action.js')&&files.includes('/world.js')&&files.includes('/'));
+complete();await promise;assert.equal(skip,1);assert.deepEqual(deleted,[]);
+handlers.activate({waitUntil:p=>{promise=p}});await promise;assert.equal(claimed,1);assert.deepEqual(deleted,['after-hours-local-old']);
+const previous=skip;install=Promise.reject(Error('asset cache incomplete'));install.catch(()=>{});handlers.install({waitUntil:p=>{promise=p}});await assert.rejects(promise,/asset cache incomplete/);assert.equal(skip,previous);
+assert(!/localStorage|sessionStorage|location\.reload\(/.test(code),'service worker must never clear user data or force reload');
+console.log('PASS complete release cache before new SW activation; interrupted update remains waiting; only old app caches deleted; no save mutation or forced reload.');
