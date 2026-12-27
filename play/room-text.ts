@@ -3,7 +3,7 @@ const MAX=400,LIMIT=100,WAIT=12000,PENDING=16,CONTROL=/[\u0000-\u0008\u000b\u000
 const idOK=v=>typeof v==='string'&&ID.test(v),seatOK=v=>v===0||v===1
 export function normalizeRoomText(v){if(typeof v!=='string'||v.length>800)return null;const t=v.replace(/\r\n?/g,'\n').trim();return t&&!CONTROL.test(t)&&Array.from(t).length<=MAX?t:null}
 function validReceipt(m){const text=normalizeRoomText(m?.text);return m&&idOK(m.id)&&idOK(m.clientId)&&seatOK(m.seat)&&Number.isSafeInteger(m.seq)&&m.seq>0&&text===m.text?{id:m.id,clientId:m.clientId,seat:m.seat,seq:m.seq,text}:null}
-const defaultEnv={fetcher:(...a)=>fetch(...a),setTimer:setTimeout,clearTimer:clearTimeout,makeId:()=>crypto.randomUUID(),isOnline:()=>navigator.onLine!==false,isVisible:()=>!document.hidden}
+const defaultEnv={fetcher:(...a)=>globalThis.fetch(...a),setTimer:(...a)=>globalThis.setTimeout(...a),clearTimer:(...a)=>globalThis.clearTimeout(...a),makeId:()=>crypto.randomUUID(),isOnline:()=>navigator.onLine!==false,isVisible:()=>!document.hidden}
 export function createRoomText(options={}){
  const env={...defaultEnv,...options},listeners=new Set(),messages=new Map(),pending=new Map(),requests=new Set();let room=null,epoch=0,afterText=0,timer=null,polling=false,opened=false,connected=false,closed=false,initialized=false,error='',draft='',unread=0,muted=false
  const live=e=>!closed&&room&&e===epoch,available=()=>!closed&&!!room,ready=()=>available()&&connected&&env.isOnline()

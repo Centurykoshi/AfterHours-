@@ -576,8 +576,9 @@ $('solo').onclick=async()=>{
 }
 $('host').onclick=async()=>{if(room||busy||!unlocked($('cases').selectedIndex))return;const id=$('cases').selectedIndex,seatAvatar=avatar;const prepared=pendingClaims.prepareCreate(id,seatAvatar);await submitPending(prepared,()=>pendingClaims.recoverCreate(id,seatAvatar))}
 $('resume-online').onclick=async()=>{const pointer=onlinePointer();if(pointer&&activateTransport('online'))await send('join',pointer)}
-$('recover-online').onclick=()=>{if(room||busy)return;show('join','<h2>Recover a pending online request</h2><p>Only recover if this is your own unfinished request on this browser.</p><button id="recover-last" class="hot">Recover last pending room</button><button id="cancel-recover">Cancel</button>');$('recover-last').onclick=()=>submitPending(pendingClaims.restoreLastPending(),null);$('cancel-recover').onclick=()=>panel.close()}
+$('recover-online').onclick=()=>{if(room||busy)return;const last=pendingClaims.lastPendingScope();if(!last){tell('No recoverable pending online request in this browser.');return}const target=last.type==='join'?'Join room '+last.code:'Host '+($('cases')?.options?.[last.id]?.textContent||'case '+(last.id+1))+' as '+(last.avatar?'Century':'Punno');show('join','<h2>Recover a pending online request</h2><p>'+escapeText(target)+'. Recover only your own unfinished request.</p><button id="recover-last" class="hot">Recover this request</button><button id="cancel-recover">Cancel</button>');$('recover-last').onclick=()=>submitPending(pendingClaims.restoreLastPending(),null);$('cancel-recover').onclick=()=>panel.close()}
 function setLobbyBusy(flag){if(room)return;for(const id of ['solo','host','join','resume-online','recover-online']){const b=$(id);if(b)b.disabled=!!flag||(['solo','host'].includes(id)&&!unlocked($('cases').selectedIndex))}const f=$('pair');if(f){const b=f.querySelector('button');if(b)b.disabled=!!flag}}
+function recoverInitialOnlineMenu(){if(room||transportMode!=='online')return;setTimeout(()=>{if(!room&&!busy)void send('menu')},0)}
 async function send(type,props={},rawResponse=false){
  const examineOrigin=type==='murder-examine'?room:null
  const silent=['sync','walk'].includes(type)
@@ -594,7 +595,7 @@ async function send(type,props={},rawResponse=false){
  const claimRequest=actualMode==='online'&&(type==='create'&&msg.createClaim||type==='join'&&msg.joinClaim)
  if(claimRequest&&payload.type==='room'){const confirmed=pendingClaims.confirm(msg,payload,pointer=>onlineSeats.save(pointer));if(!confirmed.ok){tell(confirmed.message);return rawResponse?{type:'error',message:confirmed.message}:false}}
  const accepted=type==='note'?confirmedNoteReceipt(payload,props.noteId):payload.type!=='error';receive(payload,!!claimRequest);if(examineOrigin&&accepted)openStoryInspection(examineOrigin,payload,props.recordId);return rawResponse?payload:accepted
- }catch{if(actualMode==='online')connection(false);if(!silent){pending=null;const message=actualMode==='online'?'Online connection interrupted. Your local saves are intact. Retry or resume online.':'Local action could not be saved. Please retry.';tell(message);if(panel.open)$('error').textContent=message}return rawResponse?{type:'error',message:'Connection interrupted'}:false}
+ }catch{if(actualMode==='online'){connection(false);recoverInitialOnlineMenu()}if(!silent){pending=null;const message=actualMode==='online'?'Online connection interrupted. Your local saves are intact. Retry or resume online.':'Local action could not be saved. Please retry.';tell(message);if(panel.open)$('error').textContent=message}return rawResponse?{type:'error',message:'Connection interrupted'}:false}
  finally{if(!silent){busy=false;setLobbyBusy(false)}}
 }
 async function pollOnline(){

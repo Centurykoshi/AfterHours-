@@ -81,6 +81,7 @@ export function makePendingSeatClaims(tab,durable,{random=secureClaim,clock=Date
   abandon(target){const all=rows();if(!all||!target||!['create','join'].includes(target.type))return false;const entry=all.find(r=>scope(r)===scope(target));if(!entry)return false;const removed=save(tab,key,all.filter(r=>r!==entry));if(removed&&durable){try{const last=JSON.parse(read(durable,lastKey)||'null');if(last?.claim===entry.claim)durable.removeItem(lastKey)}catch{}}return removed},
   confirm,
   pendingScopes:()=>{const all=rows();return all?.map(r=>r.type==='join'?{type:r.type,code:r.code,expired:old(r)}:{type:r.type,id:r.id,avatar:r.avatar,expired:old(r)})??[]},
+  lastPendingScope(){let entry;try{entry=JSON.parse(read(durable,lastKey)||'null')}catch{return null}if(!valid(entry))return null;return entry.type==='join'?{type:'join',code:entry.code,expired:old(entry)}:{type:'create',id:entry.id,avatar:entry.avatar,expired:old(entry)}},
   // Optional explicit recovery only. The caller must label the scope and ask
   // the user to select the pending room (never invoke on ordinary page load).
   restoreLastPending(){let entry;try{entry=JSON.parse(read(durable,lastKey)||'null')}catch{return {ok:false,message:'No recoverable pending request.'}}

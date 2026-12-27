@@ -35,7 +35,7 @@ export function makeOnlineTransport({fetcher=globalThis.fetch,clock=Date.now,set
 export function makeOnlineSeatSession(tab:any,durable:any){
  const activeKey='after-hours.online.active.v1',modeKey='after-hours.active.mode.v1',lastKey='onlineQuay'
  const read=(s:any,k:string)=>{try{return s.getItem(k)}catch{return null}}
- const write=(s:any,k:string,v:string)=>{try{s.setItem(k,v);return true}catch{return false}}
+ const write=(s:any,k:string,v:string)=>{try{s.setItem(k,v);return s.getItem(k)===v}catch{return false}}
  const active=()=>safeOnlineResume(read(tab,activeKey))
  const last=()=>safeOnlineResume(read(durable,lastKey))
  return {active,last,resume:()=>active()||last(),mode:()=>read(tab,modeKey)==='online'?'online':'local',setMode:(mode:string)=>write(tab,modeKey,mode==='online'?'online':'local'),save(pointer:any){const value=JSON.stringify(pointer);if(!safeOnlineResume(value))return false;const ok=write(tab,activeKey,value);write(durable,lastKey,value);write(tab,modeKey,'online');return ok}}
