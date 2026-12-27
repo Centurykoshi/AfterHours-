@@ -1092,7 +1092,7 @@ joy.onlostpointercapture=releaseStick
 joy.onpointercancel=releaseStick
 el('act').onclick=interact
 window.addEventListener('keydown',e=>{
- if(paused()||!state||vehiclePending||e.target.matches('input,textarea,select'))return
+ if(paused()||!state||vehiclePending||e.target.matches('input,textarea,select')||e.target.closest?.('#room-chat-drawer,[contenteditable=true]'))return
  const k=e.key.toLowerCase()
  if(['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s','shift'].includes(k)){keys.add(k);e.preventDefault()}
  if(k==='e'&&!e.repeat)interact()
@@ -1103,6 +1103,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
 const clearInput=()=>{keys.clear();releaseStick();vx=vz=0;speedNow=0;goal=null;path=[];auto=null}
 window.addEventListener('blur',clearInput)
+window.addEventListener('after-hours-chat-focus',clearInput)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput()})
 canvas.onpointerdown=e=>{
  if(!state||paused())return

@@ -9,12 +9,15 @@ import {lighting,repair,start,update,place,mapData,travel,life} from './world.js
 const $=(s:string)=>document.getElementById(s) as any
 const panel=$('panel'),current=()=>room.pages.at(-1)
 let room,avatar=0,timer,pending=null,mode='',busy=false,transportMode='local',pollBusy=false,onlineFailed=false,onlineLast=0,moveSeq=-1
-const roomText=createRoomText();let roomTextView=null
-function closeRoomTextView(){if(roomTextView){roomTextView.destroy();roomTextView=null}}
-function openRoomText(){if(!roomText.read().available)return;show('room-text','<h2>Room chat</h2><div id="room-text-host"></div>');roomTextView=mountRoomText($('room-text-host'),roomText)}
-const chatButton=$('room-chat');if(chatButton){chatButton.onclick=openRoomText;roomText.subscribe(s=>{chatButton.hidden=!s.available;chatButton.textContent=s.unread?'Chat · '+s.unread:'Chat';chatButton.title='Private room chat';chatButton.setAttribute('aria-label',s.unread?'Private room chat, '+s.unread+' unread':'Private room chat')})}
-function bindRoomText(r){roomText.setRoom(transportMode==='online'&&r?{code:r.code,key:r.key,seat:r.seat,avatar:r.avatar,solo:r.solo,onlineMode:true}:null)}
-window.addEventListener('pagehide',e=>{closeRoomTextView();roomText.setRoom(null);if(!e.persisted)roomText.destroy()});window.addEventListener('pageshow',e=>{if(e.persisted)bindRoomText(room)});window.addEventListener('online',()=>roomText.wake());window.addEventListener('offline',()=>roomText.wake());document.addEventListener('visibilitychange',()=>{if(!document.hidden)roomText.wake()})
+const roomText=createRoomText();let roomTextView=null,roomTextScope=null
+const chatButton=$('room-chat'),chatDrawer=$('room-chat-drawer')
+function closeRoomTextView(restoreFocus=true){if(roomTextView){roomTextView.destroy();roomTextView=null}if(chatDrawer){chatDrawer.dataset.open='false';chatDrawer.inert=true;chatDrawer.setAttribute('aria-hidden','true')}if(chatButton){chatButton.setAttribute('aria-expanded','false');if(restoreFocus&&!chatButton.hidden)chatButton.focus({preventScroll:true})}}
+function openRoomText(){if(!roomText.read().available||panel.open||!chatDrawer)return false;if(roomTextView){roomTextView.focus();return true}chatDrawer.hidden=false;chatDrawer.inert=false;chatDrawer.dataset.open='true';chatDrawer.setAttribute('aria-hidden','false');chatButton?.setAttribute('aria-expanded','true');roomTextView=mountRoomText($('room-text-host'),roomText);window.dispatchEvent(new Event('after-hours-chat-focus'));roomTextView.focus();return true}
+function toggleRoomText(){if(roomTextView)closeRoomTextView();else openRoomText()}
+if(chatButton&&chatDrawer){chatButton.onclick=toggleRoomText;$('room-chat-close').onclick=()=>closeRoomTextView();chatDrawer.addEventListener('focusin',()=>window.dispatchEvent(new Event('after-hours-chat-focus')));chatDrawer.addEventListener('keydown',e=>e.stopPropagation());roomText.subscribe(s=>{if(roomTextScope!==null&&roomTextScope!==s.scope)closeRoomTextView(false);roomTextScope=s.scope;chatButton.hidden=!s.available;chatDrawer.hidden=!s.available;const badge=$('room-chat-unread');badge.hidden=!s.unread;badge.textContent=s.unread>99?'99+':String(s.unread||'');chatButton.title=s.solo?'Private study log':'Room correspondence';chatButton.setAttribute('aria-label',s.solo?'Open private study log':s.unread?'Open room chat, '+s.unread+' unread':'Open room chat');$('room-chat-title').textContent=s.solo?'Private study log':'Correspondence';$('room-chat-label').textContent=s.solo?'Solo · saved on this device':'After Hours · Private room'})}
+window.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'&&roomTextView&&!panel.open){e.preventDefault();e.stopPropagation();closeRoomTextView();return}if(e.key!=='Enter'||e.repeat||panel.open||!roomText.read().available)return;const target=e.target;if(target?.closest?.('input,textarea,select,button,a,summary,[contenteditable=true],[role=button]'))return;e.preventDefault();e.stopPropagation();openRoomText()},true)
+function bindRoomText(r){roomText.setRoom(r?{code:r.code,key:r.key,seat:r.seat,avatar:r.avatar,solo:r.solo,id:r.id,born:r.born,storyVersion:r.story?.version,onlineMode:transportMode==='online'}:null)}
+window.addEventListener('pagehide',e=>{closeRoomTextView(false);roomText.setRoom(null);if(!e.persisted)roomText.destroy()});window.addEventListener('pageshow',e=>{if(e.persisted)bindRoomText(room)});window.addEventListener('online',()=>roomText.wake());window.addEventListener('offline',()=>roomText.wake());window.addEventListener('storage',e=>{if(roomText.read().solo&&e.key?.startsWith('after-hours.study.v1.case.'))roomText.wake()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)roomText.wake()})
 const onlineTransport=makeOnlineTransport({onPayload:(r)=>{if(transportMode==='online'&&room){if(r.type!=='error'){connection(true);receive(r)}}},onFailure:()=>connection(false),canSend:()=>!document.hidden&&navigator.onLine!==false})
 // UI health is measured from actual server receipts; a reserved seat is
 // not evidence that its owner is currently connected.
@@ -201,7 +204,6 @@ function tell(text){
  timer=setTimeout(()=>$('toast').textContent='',4500)
 }
 function show(kind,html){
- closeRoomTextView()
  if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}
  const wasOpen=panel.open,oldMode=mode
  panel.className=kind;mode=kind;$('error').textContent='';$('page').innerHTML=html
@@ -213,7 +215,7 @@ function show(kind,html){
  panel.scrollTop=0
 }
 $('close').onclick=()=>panel.close()
-panel.onclose=()=>{if(!panel.open){closeRoomTextView();mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
+panel.onclose=()=>{if(!panel.open){mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
 panel.onclick=e=>{if(e.target===panel&&e.clientX<panel.getBoundingClientRect().left)panel.close()}
 // Every authored case is available independently. Solved markers are history, not admission.
 const unlocked=i=>Number.isInteger(i)&&i>=0&&i<$('cases').length
