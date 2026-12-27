@@ -1,0 +1,11 @@
+{
+  "type": "module",
+  "scripts": {
+    "dev": "node preview-local.mjs",
+    "build": "node build-local.mjs",
+    "test:local": "node build-local.mjs && node check-local-storage.mjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}
