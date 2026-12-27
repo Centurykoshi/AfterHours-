@@ -12,6 +12,7 @@ const schema=`CREATE TABLE IF NOT EXISTS after_hours_voice (
 async function voice(request){
  if(request.method!=='POST'||!request.headers.get('content-type')?.startsWith('application/json'))return fail()
  if(request.headers.get('sec-fetch-site')==='cross-site')return fail()
+ if(Number(request.headers.get('content-length'))>18000)return fail()
  const body=await request.text()
  if(body.length>18000)return fail()
  const m=JSON.parse(body)
@@ -25,6 +26,11 @@ async function voice(request){
  const i=auth.rows[0]?.seat
  if(i!==0&&i!==1)return fail('Room expired',403)
  if(m.op==='join'){
+  if(!ready){
+   // Only record the provider after authenticating a real database-backed seat.
+   const neon=new URL(process.env.DATABASE_URL).hostname.endsWith('.neon.tech')
+   console.info(neon?'Voice storage connected to Neon':'Voice storage connected to PostgreSQL')
+  }
   ready??=q(schema).catch(e=>{ready=null;throw e})
   await ready
   await q("DELETE FROM after_hours_voice WHERE seen<now()-interval '1 minute'")
@@ -42,7 +48,7 @@ async function voice(request){
     UPDATE after_hours_voice SET recipient=$4,frames=$5,seq=$6,sent=now()
     WHERE room=$1 AND seat=$2 AND token=$3 AND peer->>'relay'='true' AND seen>now()-interval '20 seconds'
     AND (recipient IS DISTINCT FROM $4 OR seq<$6) AND EXISTS(SELECT 1 FROM participant) RETURNING seat
-   ) SELECT frames FROM participant WHERE recipient=$3 AND sent>now()-interval '2200 milliseconds'`,
+   ) SELECT frames FROM participant WHERE EXISTS (SELECT 1 FROM sent_packet) AND recipient=$3 AND sent>now()-interval '2200 milliseconds'`,
    [...args,m.to,JSON.stringify(m.frames),m.frames.at(-1).seq])
   return reply({type:'call',frames:result.rows[0]?.frames||[]})
  }
