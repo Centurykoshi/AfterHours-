@@ -94,6 +94,7 @@ export function bench(host,room,id,read){
   }
   for(let i=0;i<4800;i++){b.fillStyle=i%2?'#190b0210':'#fffee014';b.fillRect(Math.random()*800,Math.random()*520,2,1)}
  }
+ let cameraArmed=false
  function draw(){
   if(disposed)return
   g.drawImage(base,0,0)
@@ -123,6 +124,17 @@ export function bench(host,room,id,read){
    for(let x=0;x<len;x+=5)g.fillRect(x,-12,1,x%20?5:14)
    g.restore()
    text(g,cm(start,finish).toFixed(1)+' cm',317,48,24,'#fff7e5')
+  }
+  if(mode===6&&ready()){
+   const tilt=Math.abs(frame.rotation.y)
+   const light=g.createLinearGradient(120,0,640,0)
+   light.addColorStop(0,'#38170055');light.addColorStop(.55,'#fff7bd66');light.addColorStop(1,'#38170066')
+   g.fillStyle=light;g.fillRect(0,0,800,520)
+   g.save();g.globalAlpha=Math.min(1,Math.max(0,(tilt-.22)*5))
+   g.font='bold 23px Georgia'
+   g.fillStyle='#fffbe8';g.fillText(p.micro,186,327,400)
+   g.fillStyle='#70513a';g.fillText(p.micro,184,325,400)
+   g.restore()
   }
   map.needsUpdate=true;renderer.render(scene,cam)
  }
@@ -162,7 +174,7 @@ export function bench(host,room,id,read){
    data.step++;fx(p.drawer?'rock':'paper');saveField(room)
    say(ready()?'Source exposed. Read it now or examine the surface.':'An empty rectangle and a notch. What sits beneath the lining?')
   }
-  mode=0;point=null;buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(!i)))
+  cameraArmed=false;frame.rotation.set(0,0,0);mode=0;point=null;buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(!i)))
   update();animate()
  }
  hand.onclick=move
@@ -171,7 +183,10 @@ export function bench(host,room,id,read){
  const buttons=tools.map((name,i)=>{
   const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(i===0))
   b.onclick=()=>{
-   mode=i;point=null;start=finish=null;frame.rotation.set(0,0,0)
+   cameraArmed=i===5
+   if(!cameraArmed){
+    mode=i;point=null;start=finish=null;frame.rotation.set(0,0,0)
+   }
    buttons.forEach((other,j)=>other.setAttribute('aria-pressed',String(j===i)))
    say(tips[i]);draw()
   }
@@ -188,6 +203,7 @@ export function bench(host,room,id,read){
  }
  function sample(e,first=false){
   const rect=canvas.getBoundingClientRect(),u=(e.clientX-rect.left)/rect.width,v=(e.clientY-rect.top)/rect.height
+  if(cameraArmed){if(first)photo();return}
   if(mode===6){
    frame.rotation.set((v-.5)*.86,(u-.5)*1.32,0)
    if(ready()&&Math.abs(u-.5)>.31)remember('Raking light shows a second impression. '+p.reverse)
@@ -196,6 +212,7 @@ export function bench(host,room,id,read){
   ray.setFromCamera(new T.Vector2(u*2-1,1-v*2),cam)
   const hit=ray.intersectObject(face)[0]
   if(!hit)return
+  if(first&&mode>0&&mode<5)fx(mode===3?'paper':'pin')
   const x=hit.uv.x*800,y=(1-hit.uv.y)*520,prior=point
   point={x,y}
   if(mode===0&&first){
@@ -203,7 +220,6 @@ export function bench(host,room,id,read){
    else say(data.step?'A circular notch interrupts the wood grain.':p.instructions)
    return
   }
-  if(mode===5&&first)return photo()
   if(mode===4){if(first)start=point;finish=point}
   if(ready()&&!flipped){
    if(mode===1&&Math.abs(y-270)<80&&x>160&&x<380)remember('UV marking · '+p.ink)
@@ -220,14 +236,14 @@ export function bench(host,room,id,read){
  canvas.onpointermove=e=>{if(pressed||mode===1||mode===2)sample(e)}
  canvas.onpointerup=()=>{
   pressed=false
-  if(mode===4&&start&&finish){
+  if(!cameraArmed&&mode===4&&start&&finish){
    const d=cm(start,finish),spans=Math.abs(start.y-finish.y)<32&&Math.abs(Math.min(start.x,finish.x)-144)<31&&Math.abs(Math.max(start.x,finish.x)-624)<31
    if(spans&&Math.abs(d-24)<1.5&&(ready()||p.tray&&data.step))remember((ready()?'Document':'Pale outline')+' width · approximately 24 cm')
    else say('Measured '+d.toFixed(1)+' cm. Drag again to compare.')
   }
  }
  canvas.onpointercancel=canvas.onlostpointercapture=()=>{pressed=false}
- canvas.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(mode===5)photo();else move()}}
+ canvas.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(cameraArmed)photo();else move()}}
  say(ready()?'Review the source or use a tool.':p.instructions)
  update();fit()
  return ()=>{
