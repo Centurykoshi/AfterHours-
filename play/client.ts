@@ -1,11 +1,68 @@
 import {durableSession as sessionStorage, safeResume, storageNotice} from './local-storage.js'
 import {localAction} from './local-action.js'
+import {safeOnlineResume,makeOnlineTransport,makeOnlineSeatSession} from './online-session.js'
+import {createRoomText,mountRoomText} from './room-text.js'
+import {makePendingSeatClaims} from './pending-seat-claim.mjs'
 import {venues} from './venues.js'
 import {fx,tune} from './audio.js'
 import {lighting,repair,start,update,place,mapData,travel,life} from './world.js'
 const $=(s:string)=>document.getElementById(s) as any
 const panel=$('panel'),current=()=>room.pages.at(-1)
-let room,avatar=0,timer,pending=null,mode='',busy=false
+let room,avatar=0,timer,pending=null,mode='',busy=false,transportMode='local',pollBusy=false,onlineFailed=false,onlineLast=0,moveSeq=-1
+const roomText=createRoomText();let roomTextView=null
+function closeRoomTextView(){if(roomTextView){roomTextView.destroy();roomTextView=null}}
+function openRoomText(){if(!roomText.read().available)return;show('room-text','<h2>Room chat</h2><div id="room-text-host"></div>');roomTextView=mountRoomText($('room-text-host'),roomText)}
+const chatButton=$('room-chat');if(chatButton){chatButton.onclick=openRoomText;roomText.subscribe(s=>{chatButton.hidden=!s.available;chatButton.textContent=s.unread?'Chat · '+s.unread:'Chat';chatButton.title='Private room chat';chatButton.setAttribute('aria-label',s.unread?'Private room chat, '+s.unread+' unread':'Private room chat')})}
+function bindRoomText(r){roomText.setRoom(transportMode==='online'&&r?{code:r.code,key:r.key,seat:r.seat,avatar:r.avatar,solo:r.solo,onlineMode:true}:null)}
+window.addEventListener('pagehide',e=>{closeRoomTextView();roomText.setRoom(null);if(!e.persisted)roomText.destroy()});window.addEventListener('pageshow',e=>{if(e.persisted)bindRoomText(room)});window.addEventListener('online',()=>roomText.wake());window.addEventListener('offline',()=>roomText.wake());document.addEventListener('visibilitychange',()=>{if(!document.hidden)roomText.wake()})
+const onlineTransport=makeOnlineTransport({onPayload:(r)=>{if(transportMode==='online'&&room){if(r.type!=='error'){connection(true);receive(r)}}},onFailure:()=>connection(false),canSend:()=>!document.hidden&&navigator.onLine!==false})
+// UI health is measured from actual server receipts; a reserved seat is
+// not evidence that its owner is currently connected.
+let onlineRetrying=false,onlineUnavailable=false
+function roomConnectionView({now,last,failed,retrying,unavailable,network,joined,partnerSeenAt}){
+ const recent=Number.isFinite(last)&&last>0&&now-last<=8500
+ const state=network===false?'offline':unavailable?'unavailable':retrying?'retrying':failed||!recent?'reconnecting':'connected'
+ const label={offline:'You are offline · Room state kept',unavailable:'Room not confirmed · Check your connection',retrying:'Checking the room…',reconnecting:'Connection interrupted · Last room state kept',connected:'Room connection verified'}[state]
+ const peer=!joined?'Partner · Seat not joined':Number.isFinite(partnerSeenAt)&&partnerSeenAt>0&&now-partnerSeenAt<=10000&&state==='connected'?'Partner · Recently active':'Partner · Seat joined (activity unconfirmed)'
+ return {state,label,peer,retry:state!=='connected'}
+}
+function paintRoomConnection(){
+ const box=$('online-state');if(!box)return
+ if(transportMode!=='online'||!room){box.hidden=true;return}
+ const value=roomConnectionView({now:Date.now(),last:onlineLast,failed:onlineFailed,retrying:onlineRetrying,unavailable:onlineUnavailable,network:navigator.onLine,joined:room.online,partnerSeenAt:room.partnerSeenAt})
+ box.hidden=false;box.dataset.state=value.state
+ const label=$('online-label'),peer=$('online-peer'),retry=$('online-retry')
+ if(label&&label.textContent!==value.label)label.textContent=value.label
+ if(peer&&peer.textContent!==value.peer)peer.textContent=value.peer
+ if(retry){retry.hidden=!value.retry;retry.disabled=onlineRetrying||pollBusy||navigator.onLine===false;retry.textContent=onlineRetrying?'Checking…':'Retry connection'}
+}
+function connection(ok){
+ if(transportMode!=='online')return
+ onlineFailed=!ok
+ if(ok){onlineLast=Date.now();onlineUnavailable=false}
+ paintRoomConnection()
+}
+function connectionRejected(){
+ if(transportMode!=='online'||!room)return
+ onlineUnavailable=true;onlineFailed=true;paintRoomConnection()
+}
+async function retryRoomConnection(){
+ if(transportMode!=='online'||!room||onlineRetrying||pollBusy||navigator.onLine===false)return false
+ const scope=room.code+':'+room.seat+':'+room.key
+ onlineRetrying=true;onlineUnavailable=false;pollBusy=true;paintRoomConnection()
+ try{
+  const accepted=await send('sync')
+  if(transportMode==='online'&&room&&room.code+':'+room.seat+':'+room.key===scope&&accepted!==true)connection(false)
+  return accepted
+ }finally{pollBusy=false;onlineRetrying=false;paintRoomConnection()}
+}
+let tabStorage=null;try{tabStorage=window.sessionStorage}catch{}
+const onlineSeats=makeOnlineSeatSession(tabStorage,sessionStorage)
+const pendingClaims=makePendingSeatClaims(tabStorage,sessionStorage)
+function onlinePointer(){return onlineSeats.resume()}
+function activateTransport(next){if(room||busy)return false;onlineTransport.reset();transportMode=next;moveSeq=-1;onlineLast=0;onlineFailed=false;onlineUnavailable=false;onlineRetrying=false;return true}
+function saveOnlinePointer(r){if(!onlineSeats.save({key:r.key,code:r.code}))tell('Online room open, but this browser could not save your tab reconnect key. Keep this page open.')}
+function activePointer(){return transportMode==='online'?onlineSeats.active():sessionStorage.quay}
 // These preferences change only the native HTML interface, not world
 // graphics, physics or audio levels. Stored locally and applied on load.
 const defaultAccess={scale:100,contrast:false,captions:false}
@@ -144,6 +201,7 @@ function tell(text){
  timer=setTimeout(()=>$('toast').textContent='',4500)
 }
 function show(kind,html){
+ closeRoomTextView()
  if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}
  const wasOpen=panel.open,oldMode=mode
  panel.className=kind;mode=kind;$('error').textContent='';$('page').innerHTML=html
@@ -155,7 +213,7 @@ function show(kind,html){
  panel.scrollTop=0
 }
 $('close').onclick=()=>panel.close()
-panel.onclose=()=>{if(!panel.open){mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
+panel.onclose=()=>{if(!panel.open){closeRoomTextView();mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
 panel.onclick=e=>{if(e.target===panel&&e.clientX<panel.getBoundingClientRect().left)panel.close()}
 // Every authored case is available independently. Solved markers are history, not admission.
 const unlocked=i=>Number.isInteger(i)&&i>=0&&i<$('cases').length
@@ -241,6 +299,7 @@ function showInterviewEvidence(id){
 function interact(kind,r){
  if(kind==='murder-examine'){if(room?.story&&r?.recordId)return send('murder-examine',r);return}
 
+ if(kind==='parkFirst'){tell('Park your vehicle safely before travelling.');return}
  if(kind==='travelBlocked'){tell('No clear destination nearby. Try a different entrance or street.');return}
  if(kind==='blockedVehicle'){tell('No room to enter or exit here. Move to a clear side of the vehicle.');return}
  if(kind==='damage'){tell('Windshield shattered · Visit Motor Works on the map for repairs.');return}
@@ -341,7 +400,7 @@ function navigationPins(d,a){
  if(v)pins.push({id:'witness-'+t.id,kind:'witness',label:t.host+' · '+t.title,detail:v.name+(t.heard?' · Present evidence':' · Interview'),x:v.x,z:v.z+4.26})
  }
  pins.push({id:'home',kind:'home',label:'Home',detail:'Your house',x:d.home[0],z:d.home[1]+4.15})
- for(const v of d.rides.slice(1))pins.push({id:'ride-'+v.label,kind:'vehicle',label:v.label,detail:'Your transport',x:v.x,z:v.z})
+ for(const v of d.rides.slice(1))pins.push({id:'ride-'+(v.id??v.label),kind:'vehicle',label:v.label,detail:room?.solo?'Your transport':v.owner===null?'Shared transport · available':v.owner===room?.seat?'Shared transport · yours':'Shared transport · partner driving',x:v.x,z:v.z})
  for(const [label,x,z] of [['Lotus Pond',32,26],['North End',0,-116],['Market',64,3],['West End',-160,3],['South End',0,124]])pins.push({id:'district-'+label,kind:'district',label,detail:'Town landmark',x,z})
  return pins
 }
@@ -476,36 +535,72 @@ function map(){
  }
  $('map-waypoint').onclick=()=>{if(mapChoice){setWaypoint(mapChoice);panel.close();tell('Waypoint set · '+mapChoice.label)}}
  $('map-clear').onclick=()=>{setWaypoint(null);refresh()}
- $('map-travel').onclick=()=>{if(mapChoice){const {x,z}=mapChoice;panel.close();const ok=travel(x,z);if(ok===false)tell('No clear route to that point. Try a marked destination.')}}
+ $('map-travel').onclick=()=>{if(mapChoice){const {x,z}=mapChoice;panel.close();const ok=travel(x,z);if(ok===false&&!mapData().ride)tell('No clear route to that point. Try a marked destination.')}}
  refresh()
 }
 $('map').onclick=map;$('minimap-open').onclick=map;$('deduce').onclick=deduce
 $('radio').onclick=()=>{tune();tell('Lantern Quay FM · Tap Radio to toggle')}
 
-function quit(){if(room?.solo&&!(room.story?room.story.closed:room.pages.length===4&&current().answers))sessionStorage['resume'+room.id]=sessionStorage.quay;sessionStorage.removeItem('quay');location.reload()}
+function quit(){
+ onlineTransport.reset()
+ if(transportMode==='online'){onlineSeats.setMode('local');location.reload();return}
+ if(room?.solo&&!(room.story?room.story.closed:room.pages.length===4&&current().answers))sessionStorage['resume'+room.id]=sessionStorage.quay
+ sessionStorage.removeItem('quay');onlineSeats.setMode('local');location.reload()
+}
 $('leave').onclick=()=>{
  show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
  $('menu-resume').onclick=()=>panel.close();$('menu-settings').onclick=settings;$('menu-replay').onclick=replayHelp
- $('menu-leave').onclick=()=>{show('exit','<h2>Return to the quay?</h2><p>Your solo progress and case notes are saved in this browser. No online play in this release.</p><button id="cancel-leave">Stay in case</button> <button id="quit">Leave case</button>');$('quit').onclick=quit;$('cancel-leave').onclick=()=>$('leave').click()}
-
+ $('menu-leave').onclick=()=>{show('exit','<h2>Return to the quay?</h2><p>'+(transportMode==='online'?'Your online room stays on the server while active. Resume online to return with this tab’s saved seat key.':'Your solo case, journal and town progress are saved in this browser.')+'</p><button id="cancel-leave">Stay in case</button> <button id="quit">Leave case</button>');$('quit').onclick=quit;$('cancel-leave').onclick=()=>$('leave').click()}
 }
-$('code').hidden=true
+$('code').onclick=async()=>{if(!room||room.solo)return;try{await navigator.clipboard.writeText(room.code);tell('Room code copied')}catch{tell('Room code '+room.code)}}
+function submitPending(prepared,recover){
+ if(room||busy)return false
+ if(!prepared.ok){
+  if(prepared.expired&&recover){show('join','<h2>Recover pending room?</h2><p>'+escapeText(prepared.message)+'</p><button id="recover-room" class="hot">Recover pending request</button><button id="cancel-recover">Cancel</button>');$('recover-room').onclick=()=>submitPending(recover(),null);$('cancel-recover').onclick=()=>panel.close()}
+  else tell(prepared.message);return false
+ }
+ if(!activateTransport('online'))return false
+ const {type,...props}=prepared.request;return send(type,props)
+}
+$('join').onclick=()=>{
+ show('join','<h2>Join an online partner</h2><p>Use your partner’s six-character room code. Existing seats need their original saved key.</p><form id="pair"><label>Room code<input required maxlength="6" minlength="6" name="code" autocomplete="off"></label><button>Join online</button></form>')
+ $('pair').onsubmit=async e=>{e.preventDefault();const code=String($('pair').elements.code.value).trim().toUpperCase();if(room||busy)return;const prepared=pendingClaims.prepareJoin(code);await submitPending(prepared,()=>pendingClaims.recoverJoin(code))}
+}
 ;['mira','arjun'].forEach((id,i)=>$(id).onclick=()=>{avatar=i;$('mira').classList.toggle('chosen',!i);$('arjun').classList.toggle('chosen',!!i)})
 $('solo').onclick=async()=>{
+ if(!activateTransport('local'))return
  const k='resume'+$('cases').selectedIndex,raw=sessionStorage[k],v=safeResume(raw)
  if(v){if(await send('join',v))sessionStorage.removeItem(k);return}
  if(raw){storageNotice('This saved case pointer is damaged. It was not erased.');return}
  if($('cases').length&&unlocked($('cases').selectedIndex))await send('create',{id:$('cases').selectedIndex,avatar,solo:true})
 }
+$('host').onclick=async()=>{if(room||busy||!unlocked($('cases').selectedIndex))return;const id=$('cases').selectedIndex,seatAvatar=avatar;const prepared=pendingClaims.prepareCreate(id,seatAvatar);await submitPending(prepared,()=>pendingClaims.recoverCreate(id,seatAvatar))}
+$('resume-online').onclick=async()=>{const pointer=onlinePointer();if(pointer&&activateTransport('online'))await send('join',pointer)}
+$('recover-online').onclick=()=>{if(room||busy)return;show('join','<h2>Recover a pending online request</h2><p>Only recover if this is your own unfinished request on this browser.</p><button id="recover-last" class="hot">Recover last pending room</button><button id="cancel-recover">Cancel</button>');$('recover-last').onclick=()=>submitPending(pendingClaims.restoreLastPending(),null);$('cancel-recover').onclick=()=>panel.close()}
+function setLobbyBusy(flag){if(room)return;for(const id of ['solo','host','join','resume-online','recover-online']){const b=$(id);if(b)b.disabled=!!flag||(['solo','host'].includes(id)&&!unlocked($('cases').selectedIndex))}const f=$('pair');if(f){const b=f.querySelector('button');if(b)b.disabled=!!flag}}
 async function send(type,props={},rawResponse=false){
  const examineOrigin=type==='murder-examine'?room:null
  const silent=['sync','walk'].includes(type)
  if(!silent&&busy)return rawResponse?{type:'error',message:'Wait for current action'}:false
  const msg={type,index:(room?.pages.length||0)-1,...room&&{code:room.code,key:room.key,version:room.version},...props}
- if(!silent)busy=true
- try{const payload=await localAction(msg),accepted=type==='note'?confirmedNoteReceipt(payload,props.noteId):payload.type!=='error';receive(payload);if(examineOrigin&&accepted)openStoryInspection(examineOrigin,payload,props.recordId);return rawResponse?payload:accepted}
- catch{if(!silent){pending=null;tell('Local action could not be saved. Please retry.');if(panel.open)$('error').textContent='Local action could not be saved. Please retry.'}return rawResponse?{type:'error',message:'Local action could not be saved'}:false}
- finally{if(!silent)busy=false}
+ if(transportMode==='online'&&type==='walk'){if(room)onlineTransport.queueWalk({...msg,moveSeq:++moveSeq});return true}
+ if(transportMode==='online'&&['vehicle-enter','vehicle-exit'].includes(type)){onlineTransport.reset();msg.moveSeq=++moveSeq}
+ if(!silent){busy=true;setLobbyBusy(true)}
+ const actualMode=transportMode
+ try{
+ const payload=type==='menu'||actualMode==='local'?await localAction(msg):await onlineTransport.request(msg)
+ if(actualMode!==transportMode)return rawResponse?{type:'error',message:'Game mode changed'}:false
+ if(actualMode==='online'&&type!=='menu'){if(payload.type!=='error')connection(true);else if(type==='sync')connectionRejected()}
+ const claimRequest=actualMode==='online'&&(type==='create'&&msg.createClaim||type==='join'&&msg.joinClaim)
+ if(claimRequest&&payload.type==='room'){const confirmed=pendingClaims.confirm(msg,payload,pointer=>onlineSeats.save(pointer));if(!confirmed.ok){tell(confirmed.message);return rawResponse?{type:'error',message:confirmed.message}:false}}
+ const accepted=type==='note'?confirmedNoteReceipt(payload,props.noteId):payload.type!=='error';receive(payload,!!claimRequest);if(examineOrigin&&accepted)openStoryInspection(examineOrigin,payload,props.recordId);return rawResponse?payload:accepted
+ }catch{if(actualMode==='online')connection(false);if(!silent){pending=null;const message=actualMode==='online'?'Online connection interrupted. Your local saves are intact. Retry or resume online.':'Local action could not be saved. Please retry.';tell(message);if(panel.open)$('error').textContent=message}return rawResponse?{type:'error',message:'Connection interrupted'}:false}
+ finally{if(!silent){busy=false;setLobbyBusy(false)}}
+}
+async function pollOnline(){
+ const delay=room?.online?(onlineFailed?3000:1500):3500
+ if(transportMode==='online'&&room&&!room.solo&&!document.hidden&&!busy&&!pollBusy&&!onlineUnavailable&&navigator.onLine!==false){pollBusy=true;paintRoomConnection();try{await send('sync')}finally{pollBusy=false;paintRoomConnection()}}
+ setTimeout(pollOnline,delay)
 }
 function objective(r){
  if(r.story){
@@ -523,7 +618,9 @@ function objective(r){
  if($('caseprogress').textContent!==progress)$('caseprogress').textContent=progress
  $('objective').onclick=()=>{tab=0;query='';filter='All';journal()}
 }
-function receive(r){
+function readCasePref(key){try{return localStorage[key]}catch{return undefined}}
+function writeCasePref(key,value){try{localStorage[key]=value}catch{}}
+function receive(r,freshClaim=false){
  if(r.type==='menu'){
  const list=$('cases')
  storyMenuIndex=r.cases.findIndex(c=>c.id===9||c.title==='The Light Left On')
@@ -531,15 +628,15 @@ function receive(r){
  list.onchange=()=>{
  const i=list.selectedIndex
  $('pitch').textContent=r.cases[i].hook
- $('number').textContent=(i===storyMenuIndex?'Featured murder investigation':'Case 0'+(i+1)+' / 09')+(localStorage['solved'+i]?' · Closed':'')
+ $('number').textContent=(i===storyMenuIndex?'Featured murder investigation':'Case 0'+(i+1)+' / 09')+(readCasePref('solved'+i)?' · Closed':'')
  $('title').textContent=r.cases[i].title
- $('solo').disabled=!unlocked(i)
+ $('host').disabled=$('solo').disabled=!unlocked(i);$('resume-online').hidden=!onlinePointer()
  if(unlocked(i))$('solo').lastChild.textContent=sessionStorage['resume'+i]?'Resume':'Play solo'
- localStorage.caseIndex=i
+ writeCasePref('caseIndex',i)
  }
- const savedIndex=Number(localStorage.caseIndex)
- list.selectedIndex=storyMenuIndex>=0&&!localStorage['quay.featured.murder-v1']?storyMenuIndex:Number.isInteger(savedIndex)&&savedIndex>=0&&savedIndex<list.length&&unlocked(savedIndex)?savedIndex:0
- if(storyMenuIndex>=0)localStorage['quay.featured.murder-v1']='1'
+ const savedIndex=Number(readCasePref('caseIndex'))
+ list.selectedIndex=storyMenuIndex>=0&&!readCasePref('quay.featured.murder-v1')?storyMenuIndex:Number.isInteger(savedIndex)&&savedIndex>=0&&savedIndex<list.length&&unlocked(savedIndex)?savedIndex:0
+ if(storyMenuIndex>=0)writeCasePref('quay.featured.murder-v1','1')
  for(const [id,step] of [['back',-1],['forward',1]] as const)$(id).onclick=()=>{list.selectedIndex=(list.selectedIndex+step+list.length)%list.length;list.onchange();fx('paper')}
  list.onchange();return
  }
@@ -547,25 +644,28 @@ function receive(r){
  pending=null
  if(panel.open)$('error').textContent=r.message
  else tell(r.message)
- if(!room&&sessionStorage.quay){storageNotice('Cannot resume the saved case. The saved data is unchanged.');setTimeout(()=>send('menu'),50)}
+ if(!room&&activePointer()){storageNotice('Cannot resume the saved case. The saved data is unchanged.');setTimeout(()=>send('menu'),50)}
  return
  }
+ if(r.type==='room'&&transportMode==='online'&&Number.isInteger(r.moveSeq))moveSeq=Math.max(moveSeq,r.moveSeq)
+ if(r.type==='room'&&room&&r.code===room.code&&r.seat===room.seat&&r.version===room.version&&r.movementReceipt?.accepted===false&&r.movementReceipt.seq>=(room.movementReceipt?.seq??-1)){update(r);return}
  if(r.type!=='room'||room&&r.version<=room.version)return
- const old=room,prev=old&&current(),wasResume=!old&&!!sessionStorage.quay
- room=r;update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
+ const old=room,prev=old&&current(),wasResume=!old&&!freshClaim&&!!activePointer()
+ room=r;bindRoomText(r);update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
  const a=current(),n=a.spots.filter(s=>s.found).length
  if(!old){
  $('sound').classList.add('active')
- sessionStorage.quay=JSON.stringify({key:r.key,code:r.code})
+ if(transportMode==='online'){saveOnlinePointer(r);$('online-state').hidden=false;connection(true)}else{sessionStorage.quay=JSON.stringify({key:r.key,code:r.code});onlineSeats.setMode('local');$('online-state').hidden=true}
  document.body.className='playing';panel.close()
  $('code').hidden=r.solo;$('code').textContent='Room '+r.code
  tutorialStart(r,false,wasResume)
  }
  $('meta').textContent=r.title+(r.story?' · Murder investigation':' · '+r.pages.length+'/4')
- $('counts').textContent=(r.avatar?'Century':'Punno')+' · '+r.role+(r.solo?'':!r.online?' · Waiting for partner':' · Partner '+(r.partner?.[0]>=0?(r.partner[0]===3?'at Home':'in '+(r.story?.locations.find(l=>l.area===r.partner[0])?.title||venues[r.partner[0]-4]?.name||(r.story?'a building':place(r.id,r.partner[0]*4))).split(' · ')[0]):'outside'))
+ $('counts').textContent=(r.avatar?'Century':'Punno')+' · '+r.role+(r.solo?'':!r.online?' · Waiting for partner':r.partner?' · Partner last seen '+(r.partner[0]>=0?(r.partner[0]===3?'at Home':'in '+(r.story?.locations.find(l=>l.area===r.partner[0])?.title||venues[r.partner[0]-4]?.name||(r.story?'a building':place(r.id,r.partner[0]*4))).split(' · ')[0]):'outside'):' · Partner position unknown')
+ paintRoomConnection()
  objective(r)
  if(r.story){
- if(r.story.closed&&!old?.story?.closed){localStorage['solved'+r.id]='1';if(old)fx('solve');openStorySection('Resolution')}
+ if(r.story.closed&&!old?.story?.closed){writeCasePref('solved'+r.id,'1');if(old)fx('solve');openStorySection('Resolution')}
  else if(!old){tell('Follow your case file to the secured crime scene.');if(!wasResume)openStorySection('Case')}
  else if(mode==='journal'&&panel.open&&(JSON.stringify(r.story)!==JSON.stringify(old.story)||JSON.stringify(r.notes)!==JSON.stringify(old.notes)||r.online!==old.online)){
  // Note-only updates preserve the user's current input; story changes rebuild the visible file from actual records.
@@ -582,7 +682,7 @@ function receive(r){
  const s=a.spots.find(s=>s.id===pending)
  if(s?.found){pending=null;fx('find');inspect(s.id,s)}
  }
- if(a.answers&&!prev?.answers){if(old)fx('solve');if(r.pages.length===4)localStorage['solved'+r.id]='1';result()}
+ if(a.answers&&!prev?.answers){if(old)fx('solve');if(r.pages.length===4)writeCasePref('solved'+r.id,'1');result()}
  else if(old&&mode==='journal'&&panel.open){
  if(a.hints.length!==prev?.hints.length||old.ready.join()!==r.ready.join()||old.otherLeft!==r.otherLeft||old.online!==r.online||a.spots.filter(s=>s.found).length!==prev.spots.filter(s=>s.found).length||JSON.stringify(a.interviews)!==JSON.stringify(prev.interviews)||JSON.stringify(a.corroborated)!==JSON.stringify(prev.corroborated)){const y=panel.scrollTop;journal();panel.scrollTop=y}
  else if(old.notes.length!==r.notes.length||old.notes.at(-1)!==r.notes.at(-1))notes()
@@ -1051,8 +1151,14 @@ function journal(){
 $('journal').onclick=()=>{fx('paper');journal()}
 $('coach-skip').onclick=()=>tutorialStop(room,'skipped')
 start(send,inspect,interact)
-const resume=safeResume(sessionStorage.quay)
-if(resume)send('join',resume);else{if(sessionStorage.quay)storageNotice('Saved case pointer is damaged. Data was not erased.');send('menu')}
+$('online-retry').onclick=()=>retryRoomConnection()
+window.addEventListener('offline',paintRoomConnection)
+window.addEventListener('online',()=>{paintRoomConnection();if(room&&transportMode==='online')void retryRoomConnection()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){paintRoomConnection();if(room&&transportMode==='online'&&Date.now()-onlineLast>8500)void retryRoomConnection()}})
+setInterval(paintRoomConnection,1500)
+const resume=safeResume(sessionStorage.quay),online=onlineSeats.active()
+if(onlineSeats.mode()==='online'&&online){transportMode='online';send('join',online)}else if(resume)send('join',resume);else{if(sessionStorage.quay)storageNotice('Saved case pointer is damaged. Data was not erased.');send('menu')}
+setTimeout(pollOnline,1500)
 setInterval(paintMiniMap,400)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{/* local save still works online */})
 setInterval(updateTutorial,400)

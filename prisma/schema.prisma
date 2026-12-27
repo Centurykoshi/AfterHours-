@@ -1,0 +1,20 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+  output     = "../server/generated/game-db"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AfterHoursRoom {
+  code      String   @id @db.VarChar(6)
+  state     Json     @db.JsonB
+  version   Int      @default(0)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt], map: "after_hours_rooms_expires_at_idx")
+  @@map("after_hours_rooms")
+}

@@ -1,0 +1,933 @@
+{
+  "id": 9,
+  "version": "light-left-on-v1",
+  "title": "The Light Left On",
+  "hook": "A cinema reopens. An archivist never makes her announcement.",
+  "brief": "Tonight Lantern Quay is meant to celebrate the reopening of its beloved cinema. Before the final screening, municipal archivist Nera Vale is found dead in the side office. She was preparing a public statement about the restoration. Five people had unfinished business with her. The police confirm a murder; the room has been secured. Follow the evidence, reconstruct the interval, test what people tell you, and submit one supported explanation together. Do not mistake a reason to conceal something for proof of murder.",
+  "victim": {
+    "name": "Nera Vale",
+    "role": "Municipal archivist and caretaker of the cinema's restoration records"
+  },
+  "roles": [
+    "Field investigator",
+    "Records specialist"
+  ],
+  "suspects": [
+    {
+      "id": "varran",
+      "name": "Varran Shaw",
+      "role": "Developer representative",
+      "public": "Wanted the cinema restoration agreement settled before the reopening."
+    },
+    {
+      "id": "anika",
+      "name": "Anika Dey",
+      "role": "Restoration artist",
+      "public": "Her crew's unpaid restoration work had made her relationship with the committee tense."
+    },
+    {
+      "id": "elias",
+      "name": "Elias Moor",
+      "role": "Projectionist",
+      "public": "Long-serving cinema employee who reported finding Nera in the office."
+    },
+    {
+      "id": "mira",
+      "name": "Mira Finch",
+      "role": "Local radio reporter",
+      "public": "Had arranged to interview Nera and wanted the public announcement on air."
+    },
+    {
+      "id": "leya",
+      "name": "Leya Sen",
+      "role": "Archive assistant",
+      "public": "Nera's trusted colleague who managed the records used for the reopening."
+    }
+  ],
+  "locations": [
+    {
+      "id": "office",
+      "area": 0,
+      "title": "Cinema side office",
+      "description": "The police have secured Nera's office. Examine objects without disturbing the scene.",
+      "parentArea": 4,
+      "accessVia": "Grand Cinema lobby"
+    },
+    {
+      "id": "archive",
+      "area": 1,
+      "title": "Archive workroom",
+      "description": "The original files and staff registers have been kept here.",
+      "parentArea": 5,
+      "accessVia": "Quay Library lobby"
+    },
+    {
+      "id": "restoration",
+      "area": 2,
+      "title": "Restoration office",
+      "description": "The crew's work records and correspondence remain in the office.",
+      "parentArea": 6,
+      "accessVia": "Motor Works lobby"
+    },
+    {
+      "id": "cinema",
+      "area": 4,
+      "title": "Grand Cinema",
+      "description": "The lobby staff and projection crew were working through the reopening."
+    },
+    {
+      "id": "library",
+      "area": 5,
+      "title": "Quay Library",
+      "description": "The public archive desk was open for the gala records."
+    },
+    {
+      "id": "workshop",
+      "area": 6,
+      "title": "Motor Works",
+      "description": "The cinema's restoration crew used the workshop for finishing the display fixtures."
+    },
+    {
+      "id": "radio",
+      "area": 8,
+      "title": "Wave FM",
+      "description": "The local station was broadcasting the reopening live."
+    },
+    {
+      "id": "studio",
+      "area": 12,
+      "title": "Harbour Studio",
+      "description": "The event photographer has kept the lobby contact sheets."
+    }
+  ],
+  "records": [
+    {
+      "id": "medical_brief",
+      "seat": 0,
+      "location": "office",
+      "marker": 0,
+      "kind": "document",
+      "title": "Inspector's medical brief",
+      "text": "The medical examiner confirms Nera's death was not an accident. The last independently verified live contact was 22:07; the emergency call was recorded at 22:16. Investigative interval: 22:07–22:16. No further medical detail is necessary to reconstruct the case.",
+      "visual": {
+        "type": "document",
+        "heading": "Inspector's incident brief",
+        "rows": [
+          [
+            "Last verified live contact",
+            "22:07"
+          ],
+          [
+            "Emergency call",
+            "22:16"
+          ],
+          [
+            "Finding",
+            "Homicide confirmed"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "victim_draft",
+      "seat": 1,
+      "location": "office",
+      "marker": 1,
+      "kind": "document",
+      "title": "Sealed reopening speech draft",
+      "text": "Nera's draft, prepared for the 22:30 reopening address: 'I cannot certify these two payments until the original supporting records are shown. I have asked the person who approved them to meet me privately. Tonight the committee must hear why the account cannot be signed off.' The two entries are the 14 and 18 November restoration payments.",
+      "visual": {
+        "type": "document",
+        "heading": "Reopening address · 22:30",
+        "rows": [
+          [
+            "14 Nov payment",
+            "Supporting record missing"
+          ],
+          [
+            "18 Nov payment",
+            "Supporting record missing"
+          ],
+          [
+            "Action",
+            "Announce independent audit"
+          ]
+        ]
+      },
+      "detailOptions": [
+        {
+          "id": "audit",
+          "label": "Nera planned to announce an independent audit of two payments"
+        },
+        {
+          "id": "cancel",
+          "label": "Nera planned to cancel the screening because of a projector fault"
+        },
+        {
+          "id": "decor",
+          "label": "Nera planned to discuss the lobby decorations"
+        }
+      ],
+      "detailAnswer": "audit"
+    },
+    {
+      "id": "access_log",
+      "seat": 1,
+      "location": "office",
+      "marker": 2,
+      "kind": "document",
+      "title": "Office access record",
+      "text": "The side-office visitor register records badge movements in chronological order. The occupant and emergency crew have separately labelled records. Compare the raw visitor stamps with the verified investigative times; a credential alone does not identify the actual visitor.",
+      "visual": {
+        "type": "ledger",
+        "heading": "Side office · access log",
+        "rows": [
+          [
+            "22:01",
+            "LQ-07 · entry"
+          ],
+          [
+            "22:05",
+            "LQ-07 · exit"
+          ],
+          [
+            "22:10",
+            "LQ-17 · entry"
+          ],
+          [
+            "22:14",
+            "LQ-17 · exit"
+          ],
+          [
+            "22:17",
+            "LQ-21 · entry"
+          ],
+          [
+            "22:19",
+            "LQ-21 · exit"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "blue_file_label",
+      "seat": 0,
+      "location": "office",
+      "marker": 3,
+      "kind": "object",
+      "title": "Label from the empty file tray",
+      "text": "The desk tray is marked 'Restoration reconciliation — originals, N. Vale'. A photograph from before the reopening shows a blue folio there; the tray is now empty. The missing file may explain what was removed, not who removed it.",
+      "visual": {
+        "type": "tag",
+        "heading": "Empty file tray",
+        "rows": [
+          [
+            "Label",
+            "Restoration reconciliation"
+          ],
+          [
+            "Owner",
+            "N. Vale"
+          ],
+          [
+            "Condition",
+            "Blue folio absent"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "ledger_duplicate",
+      "seat": 1,
+      "location": "archive",
+      "marker": 0,
+      "kind": "document",
+      "title": "Duplicate restoration ledger",
+      "text": "The archive duplicate preserves both payments discussed in Nera's draft: 14 November and 18 November. The approval column is signed L. Sen; both exception entries explicitly acknowledge receipt absent, with authorization to release payment nevertheless. The approvals were knowing exceptions, not undocumented completion. An audit would disclose the unsupported approvals.",
+      "visual": {
+        "type": "ledger",
+        "heading": "Archive duplicate · restoration payments",
+        "rows": [
+          [
+            "14 Nov",
+            "L. Sen · approved despite missing receipt"
+          ],
+          [
+            "18 Nov",
+            "L. Sen · approved despite missing receipt"
+          ],
+          [
+            "Completion attachments",
+            "Missing for both entries"
+          ]
+        ]
+      },
+      "detailOptions": [
+        {
+          "id": "no-attachments",
+          "label": "The two approvals are signed but both completion receipts are missing"
+        },
+        {
+          "id": "two-receipts",
+          "label": "Both completion receipts are attached"
+        },
+        {
+          "id": "blank-approval",
+          "label": "Both approval signatures are blank"
+        }
+      ],
+      "detailAnswer": "no-attachments"
+    },
+    {
+      "id": "archive_register",
+      "seat": 1,
+      "location": "archive",
+      "marker": 1,
+      "kind": "document",
+      "title": "Archive staff sign-out sheet",
+      "text": "Leya Sen signed in at 21:50, signed out at 22:04 and signed back in at 22:19. The return is recorded as a separate entry. The sheet contradicts a claim of continuous presence in the workroom throughout that interval.",
+      "visual": {
+        "type": "ledger",
+        "heading": "Archive staff register",
+        "rows": [
+          [
+            "21:50",
+            "Leya Sen · IN"
+          ],
+          [
+            "22:04",
+            "Leya Sen · OUT"
+          ],
+          [
+            "22:19",
+            "Leya Sen · IN"
+          ]
+        ]
+      },
+      "detailOptions": [
+        {
+          "id": "left-returned",
+          "label": "An exit and a later return are recorded"
+        },
+        {
+          "id": "continuously-in",
+          "label": "No exit is recorded"
+        },
+        {
+          "id": "only-return",
+          "label": "Only one arrival is recorded"
+        }
+      ],
+      "detailAnswer": "left-returned"
+    },
+    {
+      "id": "badge_issue",
+      "seat": 1,
+      "location": "archive",
+      "marker": 2,
+      "kind": "document",
+      "title": "Staff visitor-badge issue ledger",
+      "text": "Visitor badge LQ-17 was issued to Leya Sen at 21:40 and was due back by 23:00. The issue ledger identifies its holder; it does not alone establish who was present at the office. Compare an independent observation before drawing that conclusion.",
+      "visual": {
+        "type": "ledger",
+        "heading": "Badge issue ledger",
+        "rows": [
+          [
+            "Badge",
+            "LQ-17"
+          ],
+          [
+            "Issued holder",
+            "Leya Sen"
+          ],
+          [
+            "Issued",
+            "21:40"
+          ],
+          [
+            "Return due",
+            "23:00"
+          ]
+        ]
+      },
+      "detailOptions": [
+        {
+          "id": "lq17",
+          "label": "LQ-17"
+        },
+        {
+          "id": "lq18",
+          "label": "LQ-18"
+        },
+        {
+          "id": "lq21",
+          "label": "LQ-21"
+        }
+      ],
+      "detailAnswer": "lq17"
+    },
+    {
+      "id": "account_query",
+      "seat": 0,
+      "location": "archive",
+      "marker": 3,
+      "kind": "document",
+      "title": "Committee reconciliation note",
+      "text": "The treasurer separately retained a signed message from Leya Sen acknowledging both missing work receipts (14 and 18 November), authorizing release nevertheless, and requesting that reconciliation be postponed. It predates Nera's draft and independently corroborates that the approvals were knowing exceptions.",
+      "visual": {
+        "type": "document",
+        "heading": "Committee reconciliation copy",
+        "rows": [
+          [
+            "Two queried payments",
+            "14 and 18 Nov"
+          ],
+          [
+            "Acknowledged by",
+            "Leya Sen"
+          ],
+          [
+            "Completion receipts",
+            "Both missing, release approved"
+          ],
+          [
+            "Request",
+            "Postpone reconciliation"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "workshop_record",
+      "seat": 1,
+      "location": "restoration",
+      "marker": 0,
+      "kind": "document",
+      "title": "Workshop session record",
+      "text": "The finishing-crew session sheet records Anika Dey as the workshop demonstrator continuously from 22:06 to 22:17. The attendance marks correspond to a supervised public demonstration, not merely a work-order signature.",
+      "visual": {
+        "type": "ledger",
+        "heading": "Finishing crew · session",
+        "rows": [
+          [
+            "Demonstrator",
+            "Anika Dey"
+          ],
+          [
+            "Session start",
+            "22:06"
+          ],
+          [
+            "Session end",
+            "22:17"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "artist_letter",
+      "seat": 0,
+      "location": "restoration",
+      "marker": 1,
+      "kind": "document",
+      "title": "Unpaid crew letter",
+      "text": "Anika's letter demands that the restoration committee pay the remaining wages and warns that the crew will withdraw from the opening unless their work is respected. It establishes a dispute, not evidence of presence in Nera's office.",
+      "visual": {
+        "type": "document",
+        "heading": "Letter to the committee",
+        "rows": [
+          [
+            "From",
+            "Restoration crew"
+          ],
+          [
+            "Concern",
+            "Outstanding wages"
+          ],
+          [
+            "Request",
+            "Settle work before opening"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "projection_log",
+      "seat": 1,
+      "location": "cinema",
+      "marker": 0,
+      "kind": "document",
+      "title": "Public screening cue sheet",
+      "text": "Elias Moor ran the supervised screening cue sequence from 22:07 until its conclusion at 22:16. Each cue is initialled by the attending usher. The cue sheet is a record of active operation, not a badge-in time.",
+      "visual": {
+        "type": "ledger",
+        "heading": "Screening cue sequence",
+        "rows": [
+          [
+            "22:07–22:16",
+            "Continuous attended sequence"
+          ],
+          [
+            "Operator",
+            "Elias Moor"
+          ],
+          [
+            "Witness",
+            "Usher initialled cues"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "dispatch_record",
+      "seat": 0,
+      "location": "cinema",
+      "marker": 1,
+      "kind": "document",
+      "title": "Emergency dispatch transcript",
+      "text": "The first report was logged at 22:16. Elias called from the cinema side office after finding Nera. The dispatch time is independent of any witness's wristwatch.",
+      "visual": {
+        "type": "document",
+        "heading": "Emergency report",
+        "rows": [
+          [
+            "Received",
+            "22:16"
+          ],
+          [
+            "Location",
+            "Cinema side office"
+          ],
+          [
+            "Caller",
+            "Elias Moor"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "office_audit",
+      "seat": 0,
+      "location": "cinema",
+      "marker": 2,
+      "kind": "document",
+      "title": "Independent office coverage review",
+      "text": "The investigating officer independently compared the complete office corridor coverage and matched the visitor register to the recorded movements. Between the verified last live contact and the emergency report, the sole visitor made one entry and one departure. No other visitor or unaccounted person was present in that interval. The report does not name the visitor; independently identify the person before reaching a conclusion.",
+      "visual": {
+        "type": "document",
+        "heading": "Scene coverage review · certified",
+        "rows": [
+          [
+            "Reviewed span",
+            "Last live contact to emergency report"
+          ],
+          [
+            "Visitor movement",
+            "One arrival and one departure"
+          ],
+          [
+            "Other unaccounted visitor",
+            "None"
+          ],
+          [
+            "Identification",
+            "Separate corroboration required"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "projectionist_claim",
+      "seat": 0,
+      "location": "cinema",
+      "person": "elias",
+      "kind": "testimony",
+      "title": "Elias Moor · projectionist",
+      "text": "I had access to the office for the reopening. I was running the supervised screening cues until 22:16, then I went to tell Nera that the projector had been ready. I found her there. I know she was unhappy with the payment approvals, but I did not see what happened in the office."
+    },
+    {
+      "id": "cleaner",
+      "seat": 0,
+      "location": "cinema",
+      "person": "cleaner",
+      "kind": "testimony",
+      "title": "Inez Carter · night cleaner",
+      "text": "When the office clock display at the lobby showed 22:14, I was outside with my cleaning cart. I greeted Leya Sen by name and she answered. She had Nera's blue reconciliation folio and was leaving the office corridor. I recognised her face and voice. I did not see inside the office or witness the death."
+    },
+    {
+      "id": "usher",
+      "seat": 0,
+      "location": "cinema",
+      "person": "usher",
+      "kind": "testimony",
+      "title": "Omar D'Souza · usher",
+      "text": "I stayed with Elias at the control position through every cue, 22:07 to 22:16. The demonstration needed both of us. He didn't leave the control position before the final cue. Then I saw him head toward Nera's office."
+    },
+    {
+      "id": "assistant_claim",
+      "seat": 0,
+      "location": "library",
+      "person": "leya",
+      "kind": "testimony",
+      "title": "Leya Sen · archive assistant",
+      "text": "I signed into the archive workroom at 21:50 and stayed there continuously until 22:20. I did not go to Nera's office tonight. I am the one who managed the restoration paperwork, but Nera checked the records. I don't know what happened to her reconciliation file."
+    },
+    {
+      "id": "archive_clerk",
+      "seat": 0,
+      "location": "library",
+      "person": "clerk",
+      "kind": "testimony",
+      "title": "Pia Holm · archive desk clerk",
+      "text": "Leya walked past my desk on the way out at 22:04. She returned at 22:19 with the blue folio. I was covering the sign-out desk the entire interval. I cannot say where she went while away, only that she was not continuously in the workroom."
+    },
+    {
+      "id": "artist_claim",
+      "seat": 0,
+      "location": "workshop",
+      "person": "anika",
+      "kind": "testimony",
+      "title": "Anika Dey · restoration artist",
+      "text": "I argued with Nera about our unpaid work. I am angry that people celebrate a restored building and forget the people who made it. But from 22:06 until 22:17 I was demonstrating the finishing fixtures in the workshop with our supervisor. I did not return to the cinema during the session."
+    },
+    {
+      "id": "workshop_witness",
+      "seat": 0,
+      "location": "workshop",
+      "person": "supervisor",
+      "kind": "testimony",
+      "title": "Rafi Khan · workshop supervisor",
+      "text": "I supervised Anika's public finishing demonstration continuously from 22:06 to 22:17. She stayed at our work table throughout the session; I signed the session record on completion. Anika was upset over the wages, but she wasn't at the cinema side office during those minutes."
+    },
+    {
+      "id": "last_call",
+      "seat": 1,
+      "location": "radio",
+      "marker": 0,
+      "kind": "document",
+      "title": "Live broadcast call transcript",
+      "text": "Broadcast archive, 22:07: Nera spoke to Mira over the live line from the cinema office. She said she would make the 22:30 announcement after a private discussion. The host read the live broadcast time immediately afterwards. This is the last verified live contact in the file.",
+      "visual": {
+        "type": "document",
+        "heading": "Wave FM · live record",
+        "rows": [
+          [
+            "22:07",
+            "Nera Vale · live call"
+          ],
+          [
+            "Announcement",
+            "22:30"
+          ],
+          [
+            "Next step",
+            "Private discussion first"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "studio_log",
+      "seat": 1,
+      "location": "radio",
+      "marker": 1,
+      "kind": "document",
+      "title": "Live studio running order",
+      "text": "The station running order places Mira Finch and Varran Shaw in a continuous attended live interview from 22:08 to 22:16. The technician has initialled the whole segment. It is not a prerecorded interview or a schedule alone.",
+      "visual": {
+        "type": "ledger",
+        "heading": "Wave FM · continuous live segment",
+        "rows": [
+          [
+            "22:08–22:16",
+            "Attended live interview"
+          ],
+          [
+            "Presenter",
+            "Mira Finch"
+          ],
+          [
+            "Guest",
+            "Varran Shaw"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "developer_claim",
+      "seat": 0,
+      "location": "radio",
+      "person": "varran",
+      "kind": "testimony",
+      "title": "Varran Shaw · developer representative",
+      "text": "I wanted the agreement approved before the celebration. An audit would delay everything, and I said so to Nera. But I left for the studio interview. I was on air with Mira from 22:08 to 22:16. That dispute was real; it does not mean I went back to the office."
+    },
+    {
+      "id": "reporter_claim",
+      "seat": 0,
+      "location": "radio",
+      "person": "mira",
+      "kind": "testimony",
+      "title": "Mira Finch · reporter",
+      "text": "Nera promised a statement at 22:30. I spoke with her on the live line at 22:07. She sounded determined, not frightened. Afterwards I was presenting Varran's live interview until 22:16. I was waiting to report what she had found, not to stop it."
+    },
+    {
+      "id": "radio_tech",
+      "seat": 0,
+      "location": "radio",
+      "person": "technician",
+      "kind": "testimony",
+      "title": "Jai Laurent · radio technician",
+      "text": "I staffed the studio continuously for the 22:08–22:16 live interview. Mira and Varran were both in front of the microphones throughout. The archive records the ongoing segment, not a prerecorded clip. Neither left the studio during the interview."
+    },
+    {
+      "id": "lobby_frame",
+      "seat": 1,
+      "location": "studio",
+      "marker": 0,
+      "kind": "photo",
+      "title": "Indexed lobby contact frame",
+      "text": "The venue photographer's indexed frame is stamped 22:15 and shows the office-exit corridor. The person is identified on the signed contact caption as Leya Sen; her visitor badge and the blue reconciliation folio are visible. The photographer did not film the office interior. This independently corroborates presence near the office and the file, not the death itself.",
+      "visual": {
+        "type": "photo-index",
+        "heading": "Lobby contact frame · 22:15",
+        "rows": [
+          [
+            "Frame caption",
+            "Leya Sen"
+          ],
+          [
+            "Visible item",
+            "Blue reconciliation folio"
+          ],
+          [
+            "Location",
+            "Office-exit corridor"
+          ]
+        ]
+      },
+      "detailOptions": [
+        {
+          "id": "blue-folio",
+          "label": "A blue reconciliation folio"
+        },
+        {
+          "id": "red-reel",
+          "label": "A red film reel"
+        },
+        {
+          "id": "empty-tray",
+          "label": "An empty desk tray"
+        }
+      ],
+      "detailAnswer": "blue-folio"
+    }
+  ],
+  "conclusions": [
+    {
+      "id": "window",
+      "label": "Establish the investigative interval",
+      "alternatives": [
+        [
+          "medical_brief"
+        ],
+        [
+          "last_call",
+          "dispatch_record"
+        ]
+      ],
+      "text": "The reliable records place the death after the verified live contact and no later than the emergency report. This is a justified interval, not an invented exact moment."
+    },
+    {
+      "id": "access-window",
+      "label": "Reconstruct the visitor register inside the confirmed interval",
+      "tool": "access-timeline",
+      "alternatives": [
+        [
+          "medical_brief",
+          "access_log"
+        ],
+        [
+          "last_call",
+          "dispatch_record",
+          "access_log"
+        ]
+      ],
+      "text": "The aligned records show one badge crossing inward and then outward during the confirmed interval. This establishes a credential visit, not the actual wearer or guilt."
+    },
+    {
+      "id": "credential",
+      "label": "Identify the recorded visitor credential",
+      "alternatives": [
+        [
+          "access_log",
+          "badge_issue"
+        ]
+      ],
+      "text": "The office access credential corresponds to its issued holder. A credential record alone is not proof of the holder's actual presence."
+    },
+    {
+      "id": "presence",
+      "label": "Corroborate a person's presence at the office",
+      "alternatives": [
+        [
+          "access_log",
+          "badge_issue",
+          "cleaner",
+          "office_audit"
+        ],
+        [
+          "access_log",
+          "badge_issue",
+          "lobby_frame",
+          "office_audit"
+        ]
+      ],
+      "text": "The independent coverage review establishes just one visitor during the relevant interval. The matched credential and either independent observation identify that visitor as the actual holder. The presence finding is thus supported by independent records, not a badge alone.",
+      "requires": [
+        "access-window"
+      ]
+    },
+    {
+      "id": "alibi",
+      "label": "Test a claimed continuous alibi",
+      "alternatives": [
+        [
+          "assistant_claim",
+          "archive_register"
+        ],
+        [
+          "assistant_claim",
+          "archive_clerk"
+        ]
+      ],
+      "text": "The claimed continuous archive presence conflicts with a recorded exit and return, or the desk clerk's direct account. A false alibi must be considered with timing and presence; it does not establish guilt on its own."
+    },
+    {
+      "id": "motive",
+      "label": "Connect the planned announcement to a documented pressure",
+      "alternatives": [
+        [
+          "victim_draft",
+          "ledger_duplicate"
+        ],
+        [
+          "victim_draft",
+          "account_query"
+        ]
+      ],
+      "text": "The planned audit concerned two unsupported approvals; independent records establish that the outstanding receipts were known and the payments nevertheless authorized. The impending disclosure therefore creates concrete pressure, not an imagined personality motive."
+    },
+    {
+      "id": "studio-alibi",
+      "label": "Check who was continuously in the radio studio",
+      "alternatives": [
+        [
+          "studio_log",
+          "radio_tech"
+        ]
+      ],
+      "text": "The authenticated live segment and the technician's continuous observation independently place both the presenter and guest at the station through the relevant office-visitor interval."
+    },
+    {
+      "id": "artist-alibi",
+      "label": "Check the restoration session alibi",
+      "alternatives": [
+        [
+          "workshop_record",
+          "workshop_witness"
+        ]
+      ],
+      "text": "The supervised session record and witness place the artist at the workshop throughout the relevant office-visitor interval. A real dispute over wages is not proof of presence at the crime scene."
+    },
+    {
+      "id": "projection-alibi",
+      "label": "Check the public screening duty alibi",
+      "alternatives": [
+        [
+          "projection_log",
+          "usher"
+        ]
+      ],
+      "text": "The cue record and attending usher independently support the projectionist's continuous presence at the supervised control position until the discovery. Being the person who reported the death is not sufficient evidence of responsibility."
+    }
+  ],
+  "accusation": {
+    "fields": [
+      {
+        "id": "suspect",
+        "label": "Who was responsible?"
+      },
+      {
+        "id": "motive",
+        "label": "What prompted the fatal confrontation?",
+        "options": [
+          {
+            "id": "protect-contract",
+            "label": "Keep a development agreement from being delayed"
+          },
+          {
+            "id": "conceal-fund-audit",
+            "label": "Prevent disclosure of unsupported restoration payment approvals"
+          },
+          {
+            "id": "retaliate-wages",
+            "label": "Retaliate for unpaid restoration wages"
+          },
+          {
+            "id": "control-broadcast",
+            "label": "Control the timing of the radio announcement"
+          },
+          {
+            "id": "protect-job",
+            "label": "Protect a cinema employee's job"
+          }
+        ]
+      },
+      {
+        "id": "falseAlibi",
+        "label": "Which stated explanation conflicts with the records?",
+        "options": [
+          {
+            "id": "archive-continuous",
+            "label": "Continuous presence in the archive workroom"
+          },
+          {
+            "id": "studio-continuous",
+            "label": "Continuous attendance at the live radio interview"
+          },
+          {
+            "id": "workshop-continuous",
+            "label": "Continuous attendance at the finishing demonstration"
+          },
+          {
+            "id": "projection-continuous",
+            "label": "Continuous supervised screening-cue duty"
+          }
+        ]
+      }
+    ],
+    "requiredProof": [
+      "window",
+      "access-window",
+      "presence",
+      "alibi",
+      "motive"
+    ]
+  },
+  "solution": {
+    "suspect": "leya",
+    "motive": "conceal-fund-audit",
+    "falseAlibi": "archive-continuous",
+    "resolution": "Leya Sen was responsible for Nera Vale's death. Nera had intended to expose the unsupported restoration payment approvals at the reopening address. The office credential, independent observation of Leya, contradicted archive alibi and the retained payment records establish why she was there and what she was trying to conceal. Her confrontation with Nera ended in murder. The audit record survives, and the cinema's future can now be decided openly rather than by concealment. Nera's work is not lost.",
+    "partialDebrief": "Your core explanation is supported. You did not independently corroborate every alternative alibi before submitting, but other people’s genuine disputes do not establish responsibility for Nera’s death.",
+    "completeDebrief": "You also corroborated the innocent suspects' alibis with independent records. Their conflicts with the restoration committee should not be confused with responsibility for Nera's death."
+  },
+  "reconstruction": {
+    "start": "22:07",
+    "end": "22:16",
+    "entry": "22:10",
+    "exit": "22:14",
+    "badge": "LQ-17"
+  }
+}

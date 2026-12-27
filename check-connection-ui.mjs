@@ -1,0 +1,26 @@
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+const source=fs.readFileSync('After-Hours/play/client.ts','utf8')
+const block=source.slice(source.indexOf('// UI health is measured'),source.indexOf('function onlinePointer()'))
+const nodes=Object.fromEntries(['online-state','online-label','online-peer','online-retry'].map(id=>[id,{hidden:false,textContent:'',dataset:{},disabled:false}]))
+const calls=[],now=123456
+const ctx=vm.createContext({$:id=>nodes[id],Date:{now:()=>now},navigator:{onLine:true},transportMode:'online',room:{code:'TEST99',seat:0,key:'synthetic',online:true},onlineLast:now-100,onlineFailed:false,pollBusy:false,send:async(...args)=>{calls.push(args);return true}})
+vm.runInContext(block,ctx)
+const run=x=>vm.runInContext(x,ctx)
+run('paintRoomConnection()')
+assert.equal(nodes['online-state'].dataset.state,'connected');assert(nodes['online-retry'].hidden);assert.match(nodes['online-peer'].textContent,/activity unconfirmed/)
+ctx.room.online=false;run('paintRoomConnection()');assert.match(nodes['online-peer'].textContent,/Seat not joined/)
+ctx.room.online=true;ctx.onlineLast=now-9000;run('paintRoomConnection()');assert.equal(nodes['online-state'].dataset.state,'reconnecting');assert(!nodes['online-retry'].hidden)
+ctx.navigator.onLine=false;run('paintRoomConnection()');assert.equal(nodes['online-state'].dataset.state,'offline');assert(nodes['online-retry'].disabled);assert.equal(await run('retryRoomConnection()'),false);assert.equal(calls.length,0)
+ctx.navigator.onLine=true;const before=ctx.room;await run('retryRoomConnection()');assert.deepEqual(calls,[['sync']]);assert.equal(ctx.room,before);assert.equal(ctx.pollBusy,false)
+run('connection(true)');assert.equal(nodes['online-state'].dataset.state,'connected')
+run('connectionRejected()');assert.equal(nodes['online-state'].dataset.state,'unavailable');assert(!nodes['online-retry'].hidden)
+ctx.pollBusy=true;assert.equal(await run('retryRoomConnection()'),false);assert.equal(calls.length,1)
+ctx.pollBusy=false;ctx.room.partnerSeenAt=now-100;run('connection(true)');assert.match(nodes['online-peer'].textContent,/Recently active/)
+ctx.room.partnerSeenAt=now-10001;run('paintRoomConnection()');assert.match(nodes['online-peer'].textContent,/activity unconfirmed/)
+ctx.transportMode='local';run('paintRoomConnection()');assert(nodes['online-state'].hidden)
+assert(source.includes("window.addEventListener('offline',paintRoomConnection)"))
+assert(!block.includes('location.reload'))
+assert(!block.includes("send('join'"))
+console.log('Actual room UI source fixture PASS: fresh receipt, stale/offline/reconnect, reserved seat≠active, optional real presence timestamp, read-only sync retry, no reload/rejoin or replay, offline/parallel retry guards, local mode hidden.')

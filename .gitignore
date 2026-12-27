@@ -1,1 +1,6 @@
 dist/
+node_modules/
+server/generated/game-db/
+.env*
+.vercel/
+.openai/

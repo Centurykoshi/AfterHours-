@@ -2,10 +2,21 @@
   "type": "module",
   "scripts": {
     "dev": "node preview-local.mjs",
-    "build": "node build-local.mjs",
-    "test:local": "node build-local.mjs && node check-local-storage.mjs"
+    "build": "npm run generate:game && node build-local.mjs",
+    "test:local": "node build-local.mjs && node check-local-storage.mjs",
+    "generate:game": "prisma generate --schema prisma/schema.prisma",
+    "test:game": "node tests/check-game-postgres.mjs && node tests/check-game-murder.mjs && node tests/check-game-migration.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "@prisma/adapter-pg": "6.19.3",
+    "pg": "8.20.0"
+  },
+  "devDependencies": {
+    "prisma": "6.19.3",
+    "@electric-sql/pglite": "0.4.1"
   }
 }

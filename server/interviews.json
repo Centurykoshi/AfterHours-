@@ -1,0 +1,868 @@
+{
+ "0": [
+  [
+   {"id":"relay-photo","seat":0,"venue":12,"title":"The missing frame","host":"Photographer","claim":"I remember Tara handing the covered box straight to Kabir. They must have been next to each other in the relay.","followup":"I was changing film during the speeches. The contact sheet should settle the gap, not my memory.","evidenceLine":0,"correction":"You are right: the contact sheet places Tara exactly two slots before Kabir. One person was between them. Let's leave the identity of that person open until the full relay fits."},
+   {"id":"relay-register","seat":1,"venue":5,"title":"The register order","host":"Archivist","claim":"Asha signed before Neel, or so I remember from the register I filed.","followup":"The original night record is more reliable than my recollection. Bring a specific entry that tests the order.","evidenceLine":1,"correction":"The entry actually puts Neel before Asha. I misremembered the order. That changes the chronology, not the evidence about who switched the jewel."}
+  ],
+  [
+   {"id":"track-map","seat":0,"venue":6,"title":"A disputed track link","host":"Mechanic","claim":"Arch and Cinema had no direct connection on the miniature train track. You would have had to go another way.","followup":"The inspection map distinguishes an allowed track from a stop that was actually visited. Show me the relevant link.","evidenceLine":6,"correction":"The map does show a direct Arch to Cinema link. That makes the move possible, not certain. The dispatch chronology still determines the route."},
+   {"id":"dispatch-gap","seat":1,"venue":10,"title":"Two stops, not neighbours","host":"Postmaster","claim":"Stable and Pantry were consecutive entries in the dispatch log. I'm sure there was nothing between them.","followup":"A copy of the dispatch log came through here; the exact interval matters more than where I thought I saw the train.","evidenceLine":4,"correction":"The verified comparison says exactly three other stops were between Stable and Pantry. They were not neighbours. The map and both time records still need to agree."}
+  ],
+  [
+   {"id":"quiz-mic","seat":0,"venue":8,"title":"Which name was recorded?","host":"Radio host","claim":"When Tara spoke into the quiz microphone, I wrote down that she named Neel as lookout.","followup":"Use the actual transcript. We are checking what Tara said, not whether Tara was telling the truth.","evidenceLine":0,"correction":"Tara's recorded claim named Dev, not Neel. That is a correction to my transcription, not confirmation that Dev really was the lookout. Apply the truth-count rules to the six recorded testimonies."},
+   {"id":"quiz-screen","seat":1,"venue":4,"title":"An important word","host":"Projectionist","claim":"The cue sheet described Neel's first statement as two separate claims: Tara was involved AND Kabir was the sleepwalker.","followup":"Compare that to the transcript. The difference between AND and OR matters in this family quiz.","evidenceLine":1,"correction":"Neel's first recorded statement is an OR statement, not an AND statement. Both alternatives may be true, but they count as one claim. The record itself still has to be tested against the truth-count rules."}
+  ],
+  [
+   {"id":"camera-clock","seat":0,"venue":12,"title":"The camera's own clock","host":"Photographer","claim":"I set the train camera using the cake-cutting clock. It ought to have shown 23:20 when the cake was cut.","followup":"Look at the recorded cake-cutting exposure. The camera can be wrong while the photo remains useful.","evidenceLine":1,"correction":"The photograph's timestamp was 23:27 at the real 23:20 cake cutting. It was ahead. Record that offset before interpreting later exposures; don't mix it with the hotel's clock."},
+   {"id":"hotel-clock","seat":1,"venue":9,"title":"The other clock","host":"Curator","claim":"I thought the hotel clock ran four minutes fast at the cake cutting.","followup":"The recorded hotel time compared to the known real time will establish the direction of the offset.","evidenceLine":0,"correction":"At real 23:20, the hotel clock read 23:16. It was behind, not ahead. Convert both records to real time before comparing the bell and the exposures."}
+  ]
+ ],
+ "1": [
+  [
+   {
+    "id": "memorial-word",
+    "seat": 0,
+    "venue": 8,
+    "title": "A claim, not a confession",
+    "host": "Radio host",
+    "claim": "My cue card says Jo named both Mona and Kavi as participants. I was about to put that on air.",
+    "followup": "Check the recorded wording before treating it like a confession. The audit counts each original proposition.",
+    "evidenceLine": 0,
+    "evidenceText": "Jo   /   Exactly one of Mona and Kavi was involved.   /   Mona was involved or Bina was the mimic, possibly both.",
+    "correction": "The transcript says exactly one of Mona and Kavi was involved. That is one recorded claim, not proof either person was involved. Do not change the truth-count rules."
+   },
+   {
+    "id": "mimic-vs-involvement",
+    "seat": 1,
+    "venue": 5,
+    "title": "A voice is not involvement",
+    "host": "Archivist",
+    "claim": "I catalogued Hari’s second statement as Bina was involved. Since voices can be imitated, I put it in the suspect file.",
+    "followup": "The recording distinguishes the innocent mimic from people involved. Find Hari’s actual words.",
+    "evidenceLine": 0,
+    "evidenceText": "Hari   /   Bina was involved or Mona was the mimic, possibly both.   /   Bina was the mimic.",
+    "correction": "Hari’s second recorded statement names Bina as the mimic, not as involved. That is a statement to test, not an established fact. Being associated with a voice does not itself identify a perpetrator."
+   }
+  ],
+  [
+   {
+    "id": "lesson-order",
+    "seat": 0,
+    "venue": 8,
+    "title": "The grease-pencil arrow",
+    "host": "Radio host",
+    "claim": "I filed the studio marks as Hari first, then Jo. The grease arrow looked backwards on the photocopy.",
+    "followup": "The marks have explicit order, so do not infer the chronology from my copy.",
+    "evidenceLine": 4,
+    "evidenceText": "Jo came exactly 1 slot before Hari.",
+    "correction": "The record says Jo came exactly one slot before Hari. They are neighbours in that direction. It does not identify their tins on its own."
+   },
+   {
+    "id": "tin-distance",
+    "seat": 1,
+    "venue": 5,
+    "title": "An index is not a clock",
+    "host": "Archivist",
+    "claim": "Fennel and Almond looked two slots apart in my tasting index. Perhaps sorting the cards displaced one.",
+    "followup": "Use the original slot comparison, not a modern sorted catalogue.",
+    "evidenceLine": 3,
+    "evidenceText": "Fennel and Almond were 3 slots apart in either direction.",
+    "correction": "Fennel and Almond were three slots apart in either direction. That comparison does not establish which came first. Keep the actual gap when pairing apprentice and tin."
+   }
+  ],
+  [
+   {
+    "id": "trolley-door",
+    "seat": 0,
+    "venue": 6,
+    "title": "A passage the trolley could use",
+    "host": "Mechanic",
+    "claim": "A trolley could not go straight between the kitchen and the studio. I treated that as a wall on my sketch.",
+    "followup": "The service plan, not my sketch, lists the open links. A usable passage is not proof the trolley used it.",
+    "evidenceLine": 14,
+    "evidenceText": "Kitchen ↔ Studio",
+    "correction": "The service map explicitly links Kitchen and Studio. It is an allowed move. You still need the sequence of sounds to identify the actual trip."
+   },
+   {
+    "id": "noise-order",
+    "seat": 1,
+    "venue": 8,
+    "title": "A reversed background sound",
+    "host": "Radio host",
+    "claim": "On my rough tape index the pool sound came before the roof sound. I may have read the rewind list as playback.",
+    "followup": "Find a verified chronology comparison before ordering the rooms.",
+    "evidenceLine": 3,
+    "evidenceText": "Roof came before Pool.",
+    "correction": "The verified log places Roof before Pool. Keep their order when combining it with the map. An isolated sound does not identify who handled the recorder."
+   }
+  ],
+  [
+   {
+    "id": "stamp-not-splice",
+    "seat": 0,
+    "venue": 12,
+    "title": "The room stamp under the glare",
+    "host": "Photographer",
+    "claim": "I enlarged the tin label marked Fennel and thought its room stamp was Studio. It was difficult to read through the reflection.",
+    "followup": "Compare the real splicing-desk list. A room stamp tells you where a strip belongs, not whether it is genuine.",
+    "evidenceLine": 3,
+    "evidenceText": "Fennel — Kitchen",
+    "correction": "The splicing desk records Fennel as Kitchen. Preserve that label association. You still have to determine which strips to discard and what their order means."
+   },
+   {
+    "id": "word-label",
+    "seat": 1,
+    "venue": 8,
+    "title": "Separate the word from its tin",
+    "host": "Radio host",
+    "claim": "My copied word list says Lemon was NIGHT. I want to keep the strips in their labelled places, rather than guess the sentence.",
+    "followup": "Check the headphone transcription of Lemon. Do not choose words because they sound like a plausible dedication.",
+    "evidenceLine": 5,
+    "evidenceText": "Lemon — ENTIRE",
+    "correction": "The headphones record Lemon as ENTIRE. That only fixes this tin-word association. The original dedication depends on your earlier case files and the actual playback order."
+   }
+  ]
+ ],
+ "2": [
+  [
+   {
+    "id": "channel-not-route",
+    "seat": 0,
+    "venue": 10,
+    "title": "The old chart has an open link",
+    "host": "Postmaster",
+    "claim": "I use the old postal chart, which leaves Fort and Station disconnected. I assumed the ferry could not cross directly.",
+    "followup": "The ferry case uses its own complete channel map. An old mail route is not a reliable record of navigable water.",
+    "evidenceLine": 3,
+    "evidenceText": "Fort ↔ Station",
+    "correction": "The actual channel map lists Fort and Station as connected. That makes the link available, not necessarily part of the journey. Use the toll chronology to choose the route."
+   },
+   {
+    "id": "bell-gap",
+    "seat": 1,
+    "venue": 9,
+    "title": "A stop between two tolls",
+    "host": "Curator",
+    "claim": "The Shrine and Pier bells sounded close together in my account. I wrote that the stops were consecutive.",
+    "followup": "The certified comparison counts visits, not how close two bell sounds seemed.",
+    "evidenceLine": 1,
+    "evidenceText": "Shrine and Pier had exactly 1 other stop between them.",
+    "correction": "Shrine and Pier had exactly one other stop between them. They were not consecutive. The comparison alone is not an ordering of the entire ferry route."
+   }
+  ],
+  [
+   {
+    "id": "jacket-role",
+    "seat": 0,
+    "venue": 12,
+    "title": "An inaccurate role transcript",
+    "host": "Photographer",
+    "claim": "I copied Gita’s second sentence as Om was never the diver. The photo shows equipment, but I cannot establish anyone’s role from that alone.",
+    "followup": "Check Gita’s two recorded statements. The precise role word matters in the truth audit.",
+    "evidenceLine": 2,
+    "evidenceText": "Gita   /   Leela was never the tourist.   /   Om was never the pilot.",
+    "correction": "Gita’s second recorded claim says Om was never the pilot, not the diver. This corrects the transcript only. Do not infer that a photograph establishes guilt or innocence."
+   },
+   {
+    "id": "inquiry-word",
+    "seat": 1,
+    "venue": 5,
+    "title": "The missing negation",
+    "host": "Archivist",
+    "claim": "I indexed Farah’s first statement as Om was the diver. A tiny word on the copied inquiry sheet may have been lost.",
+    "followup": "Use Farah’s actual testimony, not my index, and distinguish the claim from its truth value.",
+    "evidenceLine": 2,
+    "evidenceText": "Farah   /   Om was never the diver.   /   Javed was involved or Om was the tourist, possibly both.",
+    "correction": "Farah’s first recorded statement says Om was never the diver. Whether a statement is true is for the certified audit. A witness claim and a verified fact are different things."
+   }
+  ],
+  [
+   {
+    "id": "buoy-neighbours",
+    "seat": 0,
+    "venue": 10,
+    "title": "Counting receipts, not buoys",
+    "host": "Postmaster",
+    "claim": "Copper and Indigo had one other receipt between them in the stack I sorted. I assumed the original issue sequence matched my pile.",
+    "followup": "Check the unsorted chronology evidence. A receipt stack may not preserve issue order.",
+    "evidenceLine": 3,
+    "evidenceText": "Copper and Indigo were 1 slot apart in either direction.",
+    "correction": "Copper and Indigo were one slot apart: neighbours in either direction. Do not add an intervening receipt. Their exact order still depends on the other comparisons."
+   },
+   {
+    "id": "warehouse-spacing",
+    "seat": 1,
+    "venue": 5,
+    "title": "Two people, two separate issues",
+    "host": "Archivist",
+    "claim": "Gita and Farah seemed to share a checkout slot in my shorthand notes. I treated them as simultaneous.",
+    "followup": "Every slot has exactly one person and one colour. Compare the actual issue-log relation.",
+    "evidenceLine": 3,
+    "evidenceText": "Gita and Farah were 1 slot apart in either direction.",
+    "correction": "Gita and Farah were one slot apart in either direction, not simultaneous. That preserves the one-person-per-slot rule without deciding either colour or absolute slot."
+   }
+  ],
+  [
+   {
+    "id": "street-arrow",
+    "seat": 0,
+    "venue": 11,
+    "title": "The arrow is not the current",
+    "host": "Astronomer",
+    "claim": "I drew the arrow turning anticlockwise at every downstream move. It looked like a southern rotation on the chart.",
+    "followup": "Follow the case chart’s written rotation instruction, not my orientation of the paper.",
+    "evidenceLine": 1,
+    "evidenceText": "The arrow starts west. Each downstream step turns it one quarter clockwise. Each upstream step turns it one quarter anticlockwise.",
+    "correction": "The street instruction turns the arrow one quarter clockwise per downstream step and one quarter anticlockwise per upstream step. Work from the stated starting heading. Do not assume a final direction."
+   },
+   {
+    "id": "courtyard-turn",
+    "seat": 1,
+    "venue": 9,
+    "title": "A half-turn is two quarters",
+    "host": "Curator",
+    "claim": "For the courtyard adjustment I pencilled one clockwise quarter-turn for every forward move. I may have confused the two chart halves.",
+    "followup": "Read the courtyard instruction itself. It has different rotation rules for the two directions.",
+    "evidenceLine": 1,
+    "evidenceText": "Each forward courtyard step turns the arrow HALF a turn. Each backward step turns it one quarter clockwise. Report the final heading.",
+    "correction": "A forward courtyard step turns the arrow a half-turn, while a backward step turns it one quarter clockwise. Keep the orientation from your street manoeuvre. The final heading still requires both halves of the chart."
+   }
+  ]
+ ],
+ "3": [
+  [
+   {
+    "id": "reel-gap",
+    "seat": 0,
+    "venue": 4,
+    "title": "A splice is not an adjacent reel",
+    "host": "Projectionist",
+    "claim": "In my first reconstruction Lake was immediately before Bridge. A nearby splice made me assume the reels were neighbours.",
+    "followup": "Check the marked reel order rather than infer sequence from the splice.",
+    "evidenceLine": 3,
+    "evidenceText": "Lake is exactly two places before Bridge.",
+    "correction": "Lake is exactly two places before Bridge. One slot separates them. Tape tells you something was spliced, not who did it or the complete reel order."
+   },
+   {
+    "id": "negative-sequence",
+    "seat": 1,
+    "venue": 12,
+    "title": "The negatives were filed in reverse",
+    "host": "Photographer",
+    "claim": "I put Moon before Fox in my proof-print album. I may have arranged the negatives in reverse because I was working from the back of the drawer.",
+    "followup": "Compare the explicit reel chronology, not the position of my print in a drawer.",
+    "evidenceLine": 0,
+    "evidenceText": "Fox precedes Moon.",
+    "correction": "Fox precedes Moon in the mounting sequence. That is a relative order, not an exact slot. The original sequence should not be inferred from a subsequently arranged album."
+   }
+  ],
+  [
+   {
+    "id": "prop-parity",
+    "seat": 0,
+    "venue": 4,
+    "title": "Similar positions are not neighbours",
+    "host": "Projectionist",
+    "claim": "The Gate and Sign were in opposite odd/even slots, I thought, because their painted faces were on different sides of the model.",
+    "followup": "Use the case’s slot parity rule. An odd/even slot tells us about the numbered position, not which side a prop faces.",
+    "evidenceLine": 2,
+    "evidenceText": "Gate and Sign have matching slot parity.",
+    "correction": "Gate and Sign have matching slot parity. Both are odd or both even. That does not require that they be neighbours or specify which parity they share."
+   },
+   {
+    "id": "model-prop-order",
+    "seat": 1,
+    "venue": 12,
+    "title": "An image interpreted backwards",
+    "host": "Photographer",
+    "claim": "I enlarged the second negative and thought the Tower was placed before the Crane. I was looking at the mirrored print when I made that note.",
+    "followup": "The case record explicitly compares their slot order. A flipped image can be deceptive.",
+    "evidenceLine": 3,
+    "evidenceText": "Crane precedes Tower.",
+    "correction": "Crane precedes Tower according to the record. This is the order of props on the set. It does not establish who assembled the model or their motivation."
+   }
+  ],
+  [
+   {
+    "id": "booth-log-adjacency",
+    "seat": 0,
+    "venue": 8,
+    "title": "Two calls mistaken for neighbours",
+    "host": "Radio host",
+    "claim": "I marked Ira and Farah as adjacent calls while transcribing the annotated sheet. Their names appeared together on another page.",
+    "followup": "Compare the actual call order relation. Proximity on a later page is not proximity in time.",
+    "evidenceLine": 1,
+    "evidenceText": "Ira and Farah are not neighbours.",
+    "correction": "Ira and Farah are not neighbours in the call sequence. This rejects the adjacency assumption without assigning either caller an exact slot or an alibi."
+   },
+   {
+    "id": "call-relative-distance",
+    "seat": 1,
+    "venue": 5,
+    "title": "Closer is a comparison",
+    "host": "Archivist",
+    "claim": "My note says Noor’s call was closer to Om than to Farah. I might have confused the arrows in the margin.",
+    "followup": "Find the exact certified comparison. Avoid turning a relative distance into an exact time gap.",
+    "evidenceLine": 1,
+    "evidenceText": "Noor is closer to Farah than to Om.",
+    "correction": "Noor is closer to Farah than to Om. That compares distances between slots, not arbitrary clock times or anyone’s involvement in the scare."
+   }
+  ],
+  [
+   {
+    "id": "signing-order",
+    "seat": 0,
+    "venue": 10,
+    "title": "A later report is a different sequence",
+    "host": "Postmaster",
+    "claim": "I filed the signed envelopes as Farah before Om because the earlier call log seemed to imply that order. I may have mixed the two records.",
+    "followup": "The final report uses a separate signature order. Compare its own rule about these two names.",
+    "evidenceLine": 3,
+    "evidenceText": "Om precedes Farah.",
+    "correction": "Om precedes Farah in the signature sequence. The earlier call order does not determine a later report. Treat this as one constraint, not a verdict."
+   },
+   {
+    "id": "exclusive-test",
+    "seat": 1,
+    "venue": 5,
+    "title": "One condition, not both",
+    "host": "Archivist",
+    "claim": "I typed the note as “at least one is true”: Nila precedes Om, or Noor is in the first three. I left room for both to be true.",
+    "followup": "The original statement has a precise logical qualifier. Check it before you evaluate the possible signature orders.",
+    "evidenceLine": 3,
+    "evidenceText": "Exactly one is true — Nila precedes Om, or Noor is in the first three.",
+    "correction": "The report says exactly one is true, not at least one. The alternatives cannot both be true and cannot both be false. This narrows the possible orders, but you still need all the evidence before identifying the signature in question."
+   }
+  ]
+ ],
+ "4": [
+  [
+   {
+    "id": "knock-playback",
+    "seat": 0,
+    "venue": 8,
+    "title": "The playback arrow",
+    "host": "Radio host",
+    "claim": "People are calling it a ghost. I can only tell you what I thought I heard: Gold’s buoy signal came before Blue’s. My reel was running backward while I found the start.",
+    "followup": "The buoy transmission list has a reliable direction. Challenge my playback note before using it.",
+    "evidenceLine": 0,
+    "evidenceText": "Blue precedes Gold.",
+    "correction": "Blue precedes Gold according to the transmission record. Correct the playback order, not the story about the sound. A recording alone does not tell us who made it."
+   },
+   {
+    "id": "buoy-range",
+    "seat": 1,
+    "venue": 9,
+    "title": "Three marks on a timing strip",
+    "host": "Curator",
+    "claim": "The timing strip I pinned up puts the Blue transmission outside the interval bounded by Mint and Plum. I may have copied the order from a different scale.",
+    "followup": "Check the original comparison instead of treating the colours as numerical times.",
+    "evidenceLine": 0,
+    "evidenceText": "Blue is somewhere between Mint and Plum.",
+    "correction": "Blue is somewhere between Mint and Plum. Either endpoint may come first; the relation does not identify Blue’s absolute slot or what made the knocks."
+   }
+  ],
+  [
+   {
+    "id": "locker-inventory",
+    "seat": 0,
+    "venue": 6,
+    "title": "A pipe behind the lockers",
+    "host": "Mechanic",
+    "claim": "I drew Fin and Hook on opposite odd/even positions on my maintenance sketch. I assumed the alternating paint marked the actual locker numbers.",
+    "followup": "The locker evidence uses numbered slots, not paint colour. Look for the recorded parity comparison.",
+    "evidenceLine": 3,
+    "evidenceText": "Fin and Hook have matching slot parity.",
+    "correction": "Fin and Hook have matching slot parity: both odd or both even. The drawing of the pipe does not establish the exact locker numbers. Use the recorded relations to rebuild the row."
+   },
+   {
+    "id": "locker-map",
+    "seat": 1,
+    "venue": 5,
+    "title": "The space between the doors",
+    "host": "Archivist",
+    "claim": "I simplified the locker map by putting Oar and Sail next to one another. It was easier to fit it in the notebook.",
+    "followup": "What looks convenient on a sketch may contradict the actual inventory record.",
+    "evidenceLine": 3,
+    "evidenceText": "Sail and Oar are not neighbours.",
+    "correction": "Sail and Oar are not neighbours. Keeping that separation matters when locating the lockers that conceal the pipe. Do not infer a specific gap from this one line."
+   }
+  ],
+  [
+   {
+    "id": "pier-prints",
+    "seat": 0,
+    "venue": 12,
+    "title": "A print is not a timestamp",
+    "host": "Photographer",
+    "claim": "I wanted the photographs of the melted handprints to line up with the visitor log. I marked Kavi closer to Leela than to Hari, but the prints themselves cannot establish that.",
+    "followup": "Use the actual visit comparison; physical proximity of prints and chronological distance are not the same thing.",
+    "evidenceLine": 0,
+    "evidenceText": "Kavi is closer to Hari than to Leela.",
+    "correction": "The log places Kavi closer in slot order to Hari than to Leela. It is a comparison of visits, not a photograph-based alibi and not proof of who left any particular print."
+   },
+   {
+    "id": "guard-order",
+    "seat": 1,
+    "venue": 10,
+    "title": "The guard did not see everything",
+    "host": "Postmaster",
+    "claim": "My copy of the guard’s list has Hari before Kavi. I copied it while making up the outgoing bags; I never saw either visitor myself.",
+    "followup": "Cross-check the original guard log rather than my copied list.",
+    "evidenceLine": 1,
+    "evidenceText": "Kavi precedes Hari.",
+    "correction": "Kavi precedes Hari. The log corrects the order of the visits. It does not establish which visitor had a reason to send a distress call."
+   }
+  ],
+  [
+   {
+    "id": "report-two-possibilities",
+    "seat": 0,
+    "venue": 9,
+    "title": "One of two possibilities",
+    "host": "Curator",
+    "claim": "The report condition about Ravi preceding Pia or Hari appearing in the first three looked to me like an inclusive choice. I left both possibilities true on my working sheet.",
+    "followup": "Check the exact logical qualifier in the report. Do not equate one true condition with two.",
+    "evidenceLine": 0,
+    "evidenceText": "Exactly one is true — Ravi precedes Pia, or Hari is in the first three.",
+    "correction": "Exactly one of the two conditions is true; both true is invalid, as is both false. Use it with the remaining signature evidence. The report’s designated slot identifies the person only after the whole order fits."
+   },
+   {
+    "id": "report-distance",
+    "seat": 1,
+    "venue": 5,
+    "title": "An unrelated signing order",
+    "host": "Archivist",
+    "claim": "I copied Leela and Pia beside each other because I had been studying the visit log. The final report is another document, though.",
+    "followup": "Check the signature relation in the final report itself.",
+    "evidenceLine": 1,
+    "evidenceText": "Leela and Pia are not neighbours.",
+    "correction": "Leela and Pia are not neighbours in the final report. The visitor chronology and signature order are separate. This clue alone does not determine anyone’s role."
+   }
+  ]
+ ],
+ "5": [
+  [
+   {
+    "id": "parcel-gap",
+    "seat": 0,
+    "venue": 10,
+    "title": "A parcel receipt with a skipped slot",
+    "host": "Postmaster",
+    "claim": "The sealed bag is strange, but the check-in record is ordinary. On my summary I put Lace immediately before Wool to save space.",
+    "followup": "Check the original numbered parcel record. A compact transcription must not erase an intervening slot.",
+    "evidenceLine": 0,
+    "evidenceText": "Lace is exactly two places before Wool.",
+    "correction": "Lace is exactly two places before Wool, leaving one intervening slot. This reconstructs check-in order; it does not establish how a bag travelled while the train was stationary."
+   },
+   {
+    "id": "parcel-wax",
+    "seat": 1,
+    "venue": 5,
+    "title": "The duplicate register",
+    "host": "Archivist",
+    "claim": "I have a second register copied from the original. In mine Wax appears after Tea. The copying order may be wrong.",
+    "followup": "The verified comparison is more reliable than this copy. Use it without assuming the parcels themselves moved in that order.",
+    "evidenceLine": 2,
+    "evidenceText": "Wax precedes Tea.",
+    "correction": "Wax precedes Tea in the parcel check-ins. The relation does not prove a particular sorting route. The rest of your evidence is needed to distinguish the records."
+   }
+  ],
+  [
+   {
+    "id": "fruit-sorting",
+    "seat": 0,
+    "venue": 12,
+    "title": "What lies between the crates?",
+    "host": "Photographer",
+    "claim": "The citrus peel stuck to the receipt got my attention. In the photo I annotated Lime outside the Apple–Grape interval; part of the belt was hidden behind a crate.",
+    "followup": "The belt record compares ordered positions rather than the portion visible in my photograph.",
+    "evidenceLine": 3,
+    "evidenceText": "Lime is somewhere between Apple and Grape.",
+    "correction": "Lime lies somewhere between Apple and Grape. The record does not specify which endpoint came first or how far apart they were. A photograph of the belt is not proof of who changed the bag."
+   },
+   {
+    "id": "belt-order",
+    "seat": 1,
+    "venue": 6,
+    "title": "Direction of the sorting belt",
+    "host": "Mechanic",
+    "claim": "I drew the belt running the other way and assumed Apple was ahead of Pear. Mechanical direction and a recorded checkout order are different things.",
+    "followup": "Look at the exact sorting comparison before reversing any sequence.",
+    "evidenceLine": 4,
+    "evidenceText": "Pear precedes Apple.",
+    "correction": "Pear precedes Apple in the reconstructed belt sequence. That is the recorded order, independent of my drawing. Do not infer a culprit from machinery alone."
+   }
+  ],
+  [
+   {
+    "id": "seal-not-guilt",
+    "seat": 0,
+    "venue": 10,
+    "title": "The red seal proves little alone",
+    "host": "Postmaster",
+    "claim": "I saw the familiar red impression and put Avi and Sid together as consecutive users of the press. Matching-looking seals can tempt us to make that leap.",
+    "followup": "The original press log records their adjacency relation. Compare it before making a theory.",
+    "evidenceLine": 1,
+    "evidenceText": "Avi and Sid are not neighbours.",
+    "correction": "Avi and Sid are not neighbours in the press-use sequence. A second seal is a reason to investigate a record, not enough to say which person prepared the duplicate."
+   },
+   {
+    "id": "press-chronology",
+    "seat": 1,
+    "venue": 5,
+    "title": "An entry filed under the wrong time",
+    "host": "Archivist",
+    "claim": "Rumi’s press record was tucked below Avi’s in the papers. I indexed it as later than Avi’s use.",
+    "followup": "Check the recorded precedence, not the arrangement of papers after they were filed.",
+    "evidenceLine": 3,
+    "evidenceText": "Rumi precedes Avi.",
+    "correction": "Rumi precedes Avi in the seal-press sequence. The record shows order of use, not ownership of the copied seal. Do not mistake opportunity for the final conclusion."
+   }
+  ],
+  [
+   {
+    "id": "postmark-condition",
+    "seat": 0,
+    "venue": 10,
+    "title": "Separate the postmark from the report",
+    "host": "Postmaster",
+    "claim": "The older postmark bothered me, and I allowed both conditions in the note about Uma before Neha or Sid in the first three. That was my shortcut, not a finding.",
+    "followup": "Look for the exact logical statement in the final report. It is a separate order from the check-ins and press log.",
+    "evidenceLine": 3,
+    "evidenceText": "Exactly one is true — Uma precedes Neha, or Sid is in the first three.",
+    "correction": "Exactly one condition is true: Uma precedes Neha, or Sid is in the first three. Do not allow both or neither. The complete signature order still determines the result."
+   },
+   {
+    "id": "final-signature",
+    "seat": 1,
+    "venue": 5,
+    "title": "The report arrived out of sequence",
+    "host": "Archivist",
+    "claim": "I put Jay after Uma when I filed the report. Two identical bags had made me expect all of the old orders to repeat, but there is no basis for that.",
+    "followup": "Read the final signature comparison instead of copying an earlier ordering.",
+    "evidenceLine": 6,
+    "evidenceText": "Jay precedes Uma.",
+    "correction": "Jay precedes Uma in the final report. It is a relative relation, not a fixed slot or a verdict. Do not carry the press-use sequence forward unaltered."
+   }
+  ]
+ ],
+ "6": [
+  [
+   {
+    "id": "valve-layout",
+    "seat": 0,
+    "venue": 7,
+    "title": "Inside rain is not a weather report",
+    "host": "Gardener",
+    "claim": "I am used to water running through the orchid pipes. On my valve sketch Fern lies outside the interval from Lily to Moss. I had the layout, not the activation record.",
+    "followup": "The valve list describes the sequence of openings, not the location of the pipes.",
+    "evidenceLine": 3,
+    "evidenceText": "Fern is somewhere between Lily and Moss.",
+    "correction": "Fern is somewhere between Lily and Moss in activation order. A pipe layout can suggest possible paths for water, but it cannot decide the recorded sequence."
+   },
+   {
+    "id": "valve-gap",
+    "seat": 1,
+    "venue": 9,
+    "title": "A gap hidden by the condensation",
+    "host": "Curator",
+    "claim": "The marks on the glass blurred together. My copy puts Fern immediately before Reed. The opening log should settle whether they were neighbours.",
+    "followup": "Retrieve the exact slot comparison from the evidence file.",
+    "evidenceLine": 2,
+    "evidenceText": "Fern is exactly two places before Reed.",
+    "correction": "Fern is exactly two places before Reed. One slot intervenes. This is a constraint on openings, not proof that either valve alone created the rain."
+   }
+  ],
+  [
+   {
+    "id": "bottle-parity",
+    "seat": 0,
+    "venue": 7,
+    "title": "Labels versus shelf numbers",
+    "host": "Gardener",
+    "claim": "The bottles looked alike in the wet display. I marked Dye and Soap with opposite odd/even slots because their labels were different colours. That has no basis in the record.",
+    "followup": "The shelf comparison concerns actual numbered slots, not labels or contents.",
+    "evidenceLine": 2,
+    "evidenceText": "Dye and Soap have matching slot parity.",
+    "correction": "Dye and Soap have matching slot parity. Both are odd or both even. Nothing in this one line identifies the liquid or the exact shelf spaces."
+   },
+   {
+    "id": "shelf-order",
+    "seat": 1,
+    "venue": 12,
+    "title": "A reflection reversed the shelf",
+    "host": "Photographer",
+    "claim": "My reflected photo made Glue look later than Oil. Only the conservator’s shelf record has a reliable direction.",
+    "followup": "Compare the explicit order relation before trusting a mirrored image.",
+    "evidenceLine": 3,
+    "evidenceText": "Glue precedes Oil.",
+    "correction": "Glue precedes Oil according to the shelf record. A reflection reverses appearances; the sequence does not, by itself, tell you how the map stayed dry."
+   }
+  ],
+  [
+   {
+    "id": "lamp-record-distance",
+    "seat": 0,
+    "venue": 8,
+    "title": "The copied map and the activation log",
+    "host": "Radio host",
+    "claim": "I transcribed the lamp activations as Diya nearer Evan than Zoya. I was concentrating on something else in the interview, so the comparison deserves checking.",
+    "followup": "Check the genuine activation comparison. Who touched the lamp is not the same question as who made a copy.",
+    "evidenceLine": 0,
+    "evidenceText": "Diya is closer to Zoya than to Evan.",
+    "correction": "Diya is closer in slot order to Zoya than to Evan. It is a relative distance, not an exact timestamp or proof of copying. Keep the full ordered record separate from your theory."
+   },
+   {
+    "id": "lamp-adjacency",
+    "seat": 1,
+    "venue": 5,
+    "title": "Missing time between entries",
+    "host": "Archivist",
+    "claim": "I put Ishaan and Diya next to each other in my shortened activation list. I omitted some lines when I made the summary.",
+    "followup": "The original record distinguishes neighbouring and separated entries.",
+    "evidenceLine": 3,
+    "evidenceText": "Ishaan and Diya are not neighbours.",
+    "correction": "Ishaan and Diya are not neighbours in the lamp-activation sequence. The actual gap is not specified here. A summary must not turn two known activations into an unsupported alibi."
+   }
+  ],
+  [
+   {
+    "id": "well-map-report",
+    "seat": 0,
+    "venue": 7,
+    "title": "A well erased from the map",
+    "host": "Gardener",
+    "claim": "The missing well makes the survey notes important. I put Zoya after Ash in my signature summary because I was following the old lamp list.",
+    "followup": "Read the final report’s relation instead. A reason to care about the well is not evidence of an individual’s signature slot.",
+    "evidenceLine": 1,
+    "evidenceText": "Zoya precedes Ash.",
+    "correction": "Zoya precedes Ash in the final report. Keep the signature order independent of the lamp record. No one should be identified solely because the survey notes suggest a motive."
+   },
+   {
+    "id": "report-exclusive",
+    "seat": 1,
+    "venue": 5,
+    "title": "One qualifier changes the possibilities",
+    "host": "Archivist",
+    "claim": "I copied the condition about Mira before Diya or Ash among the first three as a statement allowing both. The qualifier at the start of the record was important.",
+    "followup": "Check the exact logical rule written in the final report before testing any ordering.",
+    "evidenceLine": 1,
+    "evidenceText": "Exactly one is true — Mira precedes Diya, or Ash is in the first three.",
+    "correction": "Exactly one of those two conditions is true. Both true or both false contradicts the record. Use this with the other signature comparisons; it does not by itself identify the person responsible."
+   }
+  ]
+ ],
+ "7": [
+  [
+   {
+    "id": "flash-gap",
+    "seat": 0,
+    "venue": 12,
+    "title": "A flash is not a photograph timestamp",
+    "host": "Photographer",
+    "claim": "I put Ruby and Rose beside each other in the trigger list because their photographs looked consecutive in the album. The copied album is exactly what we cannot trust tonight.",
+    "followup": "Compare the genuine trigger relation, not the order in which the photos were printed.",
+    "evidenceLine": 2,
+    "evidenceText": "Ruby and Rose are not neighbours.",
+    "correction": "Ruby and Rose are not neighbours in the flash-trigger sequence. Two consecutive prints need not represent consecutive triggers. This corrects the chronology without deciding what happened at either ceremony."
+   },
+   {
+    "id": "trigger-gap",
+    "seat": 1,
+    "venue": 4,
+    "title": "A skipped exposure",
+    "host": "Projectionist",
+    "claim": "I played the preview of the negatives and marked Opal immediately before Ruby. I may have missed a frame when the cake photograph flashed by.",
+    "followup": "The trigger log counts numbered slots independently of the photographs. Use that comparison.",
+    "evidenceLine": 0,
+    "evidenceText": "Opal is exactly two places before Ruby.",
+    "correction": "Opal is exactly two places before Ruby. One trigger slot intervenes. Do not remove it simply because a print seems missing; the complete trigger sequence still needs both case files."
+   }
+  ],
+  [
+   {
+    "id": "drawer-numbering",
+    "seat": 0,
+    "venue": 12,
+    "title": "Mirror versus numbered drawer",
+    "host": "Photographer",
+    "claim": "In the mirrored booth, Mint and Henna both looked like odd-numbered drawers in my notes. Their reflections made me confuse the markings.",
+    "followup": "The case uses the original left-to-right drawer slots and their parity, not where a label appears in a mirror.",
+    "evidenceLine": 0,
+    "evidenceText": "Mint and Henna have opposite slot parity.",
+    "correction": "Mint and Henna have opposite slot parity. One is odd and the other even. That does not locate either exact drawer or prove which photographs were used."
+   },
+   {
+    "id": "negative-drawer-order",
+    "seat": 1,
+    "venue": 5,
+    "title": "The uncut negatives belong somewhere",
+    "host": "Archivist",
+    "claim": "I sorted my list of the negatives with Henna ahead of Silk because the mirror made the booth look reversed. The numbered drawers should not have been rearranged.",
+    "followup": "Find the original drawer-order relation; the catalogue is not the original shelf.",
+    "evidenceLine": 2,
+    "evidenceText": "Silk precedes Henna.",
+    "correction": "Silk precedes Henna in the numbered drawers from left to right. Keep the original viewing direction. This is a location relationship, not evidence that the negatives were altered."
+   }
+  ],
+  [
+   {
+    "id": "door-distance",
+    "seat": 0,
+    "venue": 12,
+    "title": "Matching clothes are not matching entries",
+    "host": "Photographer",
+    "claim": "When I saw the authentic negatives I thought Zara’s service-door entry was closer to Alia’s than Kunal’s. Their clothes were so similar in the prints that I may have mixed the recollection.",
+    "followup": "The service-door log compares slots, not similarities in photographs or interpersonal closeness.",
+    "evidenceLine": 3,
+    "evidenceText": "Zara is closer to Kunal than to Alia.",
+    "correction": "Zara is closer in slot order to Kunal than to Alia. This is a comparison of entries, not a claim that they walked together, shared an alibi, or planned the rehearsal."
+   },
+   {
+    "id": "door-entry-order",
+    "seat": 1,
+    "venue": 10,
+    "title": "A guest list copied after the fact",
+    "host": "Postmaster",
+    "claim": "I filed the service-entry notes as Meena before Alia. The list came through my desk after the photographs, but I was not a witness at the service door.",
+    "followup": "The actual entry relation is the relevant record. A late copy does not establish the timing of events.",
+    "evidenceLine": 3,
+    "evidenceText": "Alia precedes Meena.",
+    "correction": "Alia precedes Meena in the entry log. This preserves their relative order without deciding why either person used the door or who arranged the rehearsal."
+   }
+  ],
+  [
+   {
+    "id": "signature-gap",
+    "seat": 0,
+    "venue": 5,
+    "title": "A rehearsal does not explain every detail",
+    "host": "Archivist",
+    "claim": "I put Zara and Meena beside one another on my signing summary because their names appeared together in the wedding papers. That shortcut has no place in the actual report.",
+    "followup": "Reconstruct the separate final report rather than infer a connection from the guest list.",
+    "evidenceLine": 4,
+    "evidenceText": "Zara and Meena are not neighbours.",
+    "correction": "Zara and Meena are not neighbours in the report’s signature order. The two ceremonies explain why photographs can be confusing, but this one constraint does not identify who set events in motion."
+   },
+   {
+    "id": "signature-condition",
+    "seat": 1,
+    "venue": 9,
+    "title": "One condition excludes the other",
+    "host": "Curator",
+    "claim": "I copied the report note about Ved preceding Zara or Kunal being in the first three as allowing both circumstances. The exact wording needs checking.",
+    "followup": "The qualifier is part of the record. Test it before you settle the final ordering, and do not assume the rehearsal was malicious.",
+    "evidenceLine": 5,
+    "evidenceText": "Exactly one is true — Ved precedes Zara, or Kunal is in the first three.",
+    "correction": "Exactly one of the two stated conditions is true. Neither both true nor both false is permitted. The completed signature sequence, not the appearance of the ceremonies, determines the designated result."
+   }
+  ]
+ ],
+ "8": [
+  [
+   {
+    "id": "flag-gap",
+    "seat": 0,
+    "venue": 11,
+    "title": "A lost flag in the fog",
+    "host": "Astronomer",
+    "claim": "Through the fog I could easily miss a flag. In my summary I put Gull immediately before Crow, assuming no signal intervened.",
+    "followup": "The verified raising sequence counts all six flag slots. Look for the exact recorded gap.",
+    "evidenceLine": 1,
+    "evidenceText": "Gull is exactly two places before Crow.",
+    "correction": "Gull is exactly two places before Crow, leaving one intervening slot. This corrects the signal record. It does not establish whether a light came from a boat or a source on land."
+   },
+   {
+    "id": "flag-order",
+    "seat": 1,
+    "venue": 9,
+    "title": "The semaphore copy",
+    "host": "Curator",
+    "claim": "I indexed Wren before Swift after reading a copy of the semaphore notes back to front. A definite order should come from the actual raising record.",
+    "followup": "Find the specific precedence relation rather than extrapolating from the extra light.",
+    "evidenceLine": 2,
+    "evidenceText": "Swift precedes Wren.",
+    "correction": "Swift precedes Wren in the raising sequence. That is a relative order, not evidence about the identity or position of any light operator."
+   }
+  ],
+  [
+   {
+    "id": "reflection-interval",
+    "seat": 0,
+    "venue": 12,
+    "title": "A reflection is an unreliable guide",
+    "host": "Photographer",
+    "claim": "The photograph of the warehouse made Wave look outside the interval from Foam to Star. Reflections can move an apparent position without moving the actual window.",
+    "followup": "Compare the recorded window relation instead of inferring the row from the reflected image.",
+    "evidenceLine": 4,
+    "evidenceText": "Wave is somewhere between Foam and Star.",
+    "correction": "Wave is somewhere between Foam and Star. Either endpoint may come first. This locates a relative position in the shore row, not the route taken by a reflected beam."
+   },
+   {
+    "id": "window-spacing",
+    "seat": 1,
+    "venue": 11,
+    "title": "A double reflection is not adjacency",
+    "host": "Astronomer",
+    "claim": "I drew Rock and Wave side by side because a reflected streak crossed them both. It was a convenient explanation, but I did not survey their positions.",
+    "followup": "The physical window comparison tests that sketch directly. Check whether the positions are neighbours.",
+    "evidenceLine": 1,
+    "evidenceText": "Rock and Wave are not neighbours.",
+    "correction": "Rock and Wave are not neighbours in the actual row. A single apparent streak is not a survey of the windows. Reconstruct the complete row before interpreting the reflection."
+   }
+  ],
+  [
+   {
+    "id": "climb-relative",
+    "seat": 0,
+    "venue": 6,
+    "title": "The maintenance record, not the ladder",
+    "host": "Mechanic",
+    "claim": "The weather vane mirror looks like something someone could adjust. I recorded Asha’s climb as closer to Raj’s than Nitin’s after looking at the outside maintenance notes.",
+    "followup": "Use the actual climb-slot comparison. Distance between events is not physical distance on the ladder.",
+    "evidenceLine": 4,
+    "evidenceText": "Asha is closer to Nitin than to Raj.",
+    "correction": "Asha is closer in slot order to Nitin than to Raj. That is a relative timing relation. A person climbing the tower could have had a routine reason, so this alone is not evidence of who set up the mirror."
+   },
+   {
+    "id": "climb-separation",
+    "seat": 1,
+    "venue": 5,
+    "title": "Two separate climbs",
+    "host": "Archivist",
+    "claim": "I shortened the maintenance list and put Raj immediately beside Nitin. There were more entries in the original log.",
+    "followup": "Check the specific adjacency constraint, rather than treating a shortened list as complete.",
+    "evidenceLine": 2,
+    "evidenceText": "Raj and Nitin are not neighbours.",
+    "correction": "Raj and Nitin are not neighbours in the climb sequence. We do not know the exact gap from this line alone, nor whether the climbs were connected to the extra signal."
+   }
+  ],
+  [
+   {
+    "id": "clinic-report-order",
+    "seat": 0,
+    "venue": 9,
+    "title": "The signal and the signature are separate",
+    "host": "Curator",
+    "claim": "The flooded staircase changed the way I read the notes. I put Asha before Nitin in my report summary, following an unrelated order from the tower log.",
+    "followup": "Use the actual final signature comparison. A compelling explanation for the light does not establish who signed a report first.",
+    "evidenceLine": 0,
+    "evidenceText": "Nitin precedes Asha.",
+    "correction": "Nitin precedes Asha in the final report. This is a fresh ordering constraint, not an inference from the maintenance chronology. The designated signature still has to be found from the whole reconstruction."
+   },
+   {
+    "id": "final-report-spacing",
+    "seat": 1,
+    "venue": 10,
+    "title": "The final envelopes were not consecutive",
+    "host": "Postmaster",
+    "claim": "The two envelopes marked Noor and Asha were close on my filing desk. I wrote down neighbouring signatures, although I did not witness the signing.",
+    "followup": "The final report compares slots in the original sequence, not where papers ended up afterward.",
+    "evidenceLine": 3,
+    "evidenceText": "Noor and Asha are not neighbours.",
+    "correction": "Noor and Asha are not neighbours in the final signature sequence. The report’s full order, rather than the order of stored papers, is the relevant evidence. Do not jump to a conclusion from the envelopes."
+   }
+  ]
+ ]
+}

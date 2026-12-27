@@ -1,0 +1,9 @@
+import assert from 'node:assert/strict';
+import {makeActionHandler} from './server/http-boundary.mjs';
+let calls=0,seen=[];const validate=x=>x&&x.type==='join'?{ok:true,value:{type:x.type,code:x.code}}:{ok:false,error:'Invalid action'};
+const handle=makeActionHandler(async()=>{calls++;return {processAction:async m=>{seen.push(m);return{type:'room',code:m.code}}}},validate);
+const req=(body,init={})=>new Request('https://after-hours.invalid/api/action',{method:'POST',headers:{'content-type':'application/json',origin:'https://after-hours.invalid'},body:typeof body==='string'?body:JSON.stringify(body),...init});
+let r=await handle(req({type:'join',code:'ABCDEF',ignored:'private'}));assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store, private');assert.deepEqual(await r.json(),{type:'room',code:'ABCDEF'});assert.deepEqual(seen,[{type:'join',code:'ABCDEF'}]);
+for(const [request,status] of [[new Request('https://after-hours.invalid/api/action'),405],[req({type:'x'}),400],[req('{bad'),400],[req({type:'join'},{headers:{'content-type':'text/plain'}}),415],[req({type:'join'},{headers:{'content-type':'application/json',origin:'https://evil.invalid'}}),403],[req({type:'join'},{headers:{'content-type':'application/json','sec-fetch-site':'cross-site'}}),403],[req('x'.repeat(13000)),413],[req('abc',{headers:{'content-type':'application/json','content-length':'13000'}}),413]]){r=await handle(request);assert.equal(r.status,status)}assert.equal(calls,1,'invalid/cross-origin/big input never reaches DB');
+const fail=makeActionHandler(async()=>{throw Error('sensitive server detail')},validate);r=await fail(req({type:'join'}));assert.equal(r.status,503);assert(!(await r.text()).includes('sensitive server detail'));
+console.log('PASS actual fetch boundary methods, same-origin guards, bounded JSON stream, no cache, validation before DB and sanitized unavailable response.');
