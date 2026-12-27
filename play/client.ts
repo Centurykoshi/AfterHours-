@@ -1,3 +1,4 @@
+import {setupCall} from './call.js'
 import {durableSession as sessionStorage, safeResume, storageNotice} from './local-storage.js'
 import {localAction} from './local-action.js'
 import {safeOnlineResume,makeOnlineTransport,makeOnlineSeatSession} from './online-session.js'
@@ -14,7 +15,7 @@ const chatButton=$('room-chat'),chatDrawer=$('room-chat-drawer'),chatScrim=$('ro
 function closeRoomTextView(restoreFocus=true){if(roomTextView){roomTextView.destroy();roomTextView=null}if(chatDrawer){chatDrawer.dataset.open='false';chatDrawer.inert=true;chatDrawer.setAttribute('aria-hidden','true')}if(chatScrim)chatScrim.dataset.open='false';if(chatButton){chatButton.setAttribute('aria-expanded','false');if(restoreFocus&&!chatButton.hidden)chatButton.focus({preventScroll:true})}}
 function openRoomText(){if(!roomText.read().available||panel.open||!chatDrawer)return false;if(roomTextView){roomTextView.focus();return true}chatDrawer.hidden=false;chatDrawer.inert=false;chatDrawer.dataset.open='true';chatDrawer.setAttribute('aria-hidden','false');if(chatScrim){chatScrim.hidden=false;chatScrim.dataset.open='true'}chatButton?.setAttribute('aria-expanded','true');roomTextView=mountRoomText($('room-text-host'),roomText);window.dispatchEvent(new Event('after-hours-chat-focus'));roomTextView.focus();return true}
 function toggleRoomText(){if(roomTextView)closeRoomTextView();else openRoomText()}
-if(chatButton&&chatDrawer){chatButton.onclick=toggleRoomText;if(chatScrim)chatScrim.onclick=()=>closeRoomTextView();$('room-chat-close').onclick=()=>closeRoomTextView();chatDrawer.addEventListener('focusin',()=>window.dispatchEvent(new Event('after-hours-chat-focus')));chatDrawer.addEventListener('keydown',e=>e.stopPropagation());roomText.subscribe(s=>{if(roomTextScope!==null&&roomTextScope!==s.scope)closeRoomTextView(false);roomTextScope=s.scope;chatButton.hidden=!s.available;chatDrawer.hidden=!s.available;if(chatScrim)chatScrim.hidden=!s.available;const badge=$('room-chat-unread');badge.hidden=!s.unread;badge.textContent=s.unread>99?'99+':String(s.unread||'');chatButton.title=s.solo?'Private study log':'Chat';chatButton.setAttribute('aria-label',s.solo?'Open private study log':s.unread?'Open room chat, '+s.unread+' unread':'Open room chat');$('room-chat-title').textContent=s.solo?'Private study log':s.partner||'Room chat';$('room-chat-label').textContent=s.solo?'Only on this device':'Private room chat'})}
+if(chatButton&&chatDrawer){chatButton.onclick=toggleRoomText;if(chatScrim)chatScrim.onclick=()=>closeRoomTextView();$('room-chat-close').onclick=()=>closeRoomTextView();chatDrawer.addEventListener('focusin',()=>window.dispatchEvent(new Event('after-hours-chat-focus')));chatDrawer.addEventListener('keydown',e=>e.stopPropagation());roomText.subscribe(s=>{if(roomTextScope!==null&&roomTextScope!==s.scope)closeRoomTextView(false);roomTextScope=s.scope;chatButton.hidden=!s.available;chatDrawer.hidden=!s.available;if(chatScrim)chatScrim.hidden=!s.available;const badge=$('room-chat-unread');badge.hidden=!s.unread;badge.textContent=s.unread>99?'99+':String(s.unread||'');chatButton.querySelector('span').textContent=s.solo?'Log':'Chat';chatButton.title=s.solo?'Private study log':'Chat';chatButton.setAttribute('aria-label',s.solo?'Open private study log':s.unread?'Open room chat, '+s.unread+' unread':'Open room chat');$('room-chat-title').textContent=s.solo?'Private study log':s.partner||'Room chat';$('room-chat-label').textContent=s.solo?'Only on this device':'Private room chat'})}
 window.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'&&roomTextView&&!panel.open){e.preventDefault();e.stopPropagation();closeRoomTextView();return}if(e.key!=='Enter'||e.repeat||panel.open||!roomText.read().available)return;const target=e.target;if(target?.closest?.('input,textarea,select,button,a,summary,[contenteditable=true],[role=button]'))return;e.preventDefault();e.stopPropagation();openRoomText()},true)
 function bindRoomText(r){roomText.setRoom(r?{code:r.code,key:r.key,seat:r.seat,avatar:r.avatar,solo:r.solo,id:r.id,born:r.born,storyVersion:r.story?.version,onlineMode:transportMode==='online'}:null)}
 window.addEventListener('pagehide',e=>{closeRoomTextView(false);roomText.setRoom(null);if(!e.persisted)roomText.destroy()});window.addEventListener('pageshow',e=>{if(e.persisted)bindRoomText(room)});window.addEventListener('online',()=>roomText.wake());window.addEventListener('offline',()=>roomText.wake());window.addEventListener('storage',e=>{if(roomText.read().solo&&e.key?.startsWith('after-hours.study.v1.case.'))roomText.wake()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)roomText.wake()})
@@ -550,7 +551,8 @@ function quit(){
  sessionStorage.removeItem('quay');onlineSeats.setMode('local');location.reload()
 }
 $('leave').onclick=()=>{
- show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
+ show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
+ for(const action of ['radio','zoom'])$('menu-'+action).onclick=()=>{panel.close();$(action).click()}
  $('menu-resume').onclick=()=>panel.close();$('menu-settings').onclick=settings;$('menu-replay').onclick=replayHelp
  $('menu-leave').onclick=()=>{show('exit','<h2>Return to the quay?</h2><p>'+(transportMode==='online'?'Your online room stays on the server while active. Resume online to return with this tab’s saved seat key.':'Your solo case, journal and town progress are saved in this browser.')+'</p><button id="cancel-leave">Stay in case</button> <button id="quit">Leave case</button>');$('quit').onclick=quit;$('cancel-leave').onclick=()=>$('leave').click()}
 }
@@ -579,7 +581,7 @@ $('solo').onclick=async()=>{
 $('host').onclick=async()=>{if(room||busy||!unlocked($('cases').selectedIndex))return;const id=$('cases').selectedIndex,seatAvatar=avatar;const prepared=pendingClaims.prepareCreate(id,seatAvatar);await submitPending(prepared,()=>pendingClaims.recoverCreate(id,seatAvatar))}
 $('resume-online').onclick=async()=>{const pointer=onlinePointer();if(pointer&&activateTransport('online'))await send('join',pointer)}
 $('recover-online').onclick=()=>{if(room||busy)return;const last=pendingClaims.lastPendingScope();if(!last){tell('No recoverable pending online request in this browser.');return}const target=last.type==='join'?'Join room '+last.code:'Host '+($('cases')?.options?.[last.id]?.textContent||'case '+(last.id+1))+' as '+(last.avatar?'Century':'Punno');show('join','<h2>Recover a pending online request</h2><p>'+escapeText(target)+'. Recover only your own unfinished request.</p><button id="recover-last" class="hot">Recover this request</button><button id="cancel-recover">Cancel</button>');$('recover-last').onclick=()=>submitPending(pendingClaims.restoreLastPending(),null);$('cancel-recover').onclick=()=>panel.close()}
-function setLobbyBusy(flag){if(room)return;for(const id of ['solo','host','join','resume-online','recover-online']){const b=$(id);if(b)b.disabled=!!flag||(['solo','host'].includes(id)&&!unlocked($('cases').selectedIndex))}const f=$('pair');if(f){const b=f.querySelector('button');if(b)b.disabled=!!flag}}
+function setLobbyBusy(flag){$('recover-online').hidden=!pendingClaims.lastPendingScope();if(room)return;for(const id of ['solo','host','join','resume-online','recover-online']){const b=$(id);if(b)b.disabled=!!flag||(['solo','host'].includes(id)&&!unlocked($('cases').selectedIndex))}const f=$('pair');if(f){const b=f.querySelector('button');if(b)b.disabled=!!flag}}
 function recoverInitialOnlineMenu(){if(room||transportMode!=='online')return;setTimeout(()=>{if(!room&&!busy)void send('menu')},0)}
 async function send(type,props={},rawResponse=false){
  const examineOrigin=type==='murder-examine'?room:null
@@ -607,7 +609,7 @@ async function pollOnline(){
 }
 function objective(r){
  if(r.story){
- const text=storyNext(r);$('objective').textContent=text;$('objective').title=text+' · Open case file';$('objective').setAttribute('aria-label',text+' · Open case file')
+ const text=!r.story.records.length?'Investigate Nera’s death at the cinema.':storyNext(r);$('objective').textContent=text;$('objective').title=text+' · Open case file';$('objective').setAttribute('aria-label',text+' · Open case file')
  $('caseprogress').textContent=r.story.records.length+' filed · '+r.story.conclusions.filter(c=>c.formed).length+' findings'
  $('objective').onclick=()=>openStorySection('Case');return
  }
@@ -657,6 +659,7 @@ function receive(r,freshClaim=false){
  room=r;bindRoomText(r);update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
  const a=current(),n=a.spots.filter(s=>s.found).length
  if(!old){
+ if(transportMode==='online')setupCall(r)
  $('sound').classList.add('active')
  if(transportMode==='online'){saveOnlinePointer(r);$('online-state').hidden=false;connection(true)}else{sessionStorage.quay=JSON.stringify({key:r.key,code:r.code});onlineSeats.setMode('local');$('online-state').hidden=true}
  document.body.className='playing';panel.close()
@@ -667,6 +670,8 @@ function receive(r,freshClaim=false){
  $('counts').textContent=(r.avatar?'Century':'Punno')+' · '+r.role+(r.solo?'':!r.online?' · Waiting for partner':r.partner?' · Partner last seen '+(r.partner[0]>=0?(r.partner[0]===3?'at Home':'in '+(r.story?.locations.find(l=>l.area===r.partner[0])?.title||venues[r.partner[0]-4]?.name||(r.story?'a building':place(r.id,r.partner[0]*4))).split(' · ')[0]):'outside'):' · Partner position unknown')
  paintRoomConnection()
  objective(r)
+ $('objective').textContent=$('objective').textContent.split(' · ')[0]
+ $('journal').title=$('caseprogress').textContent+' · '+$('score').textContent
  if(r.story){
  if(r.story.closed&&!old?.story?.closed){writeCasePref('solved'+r.id,'1');if(old)fx('solve');openStorySection('Resolution')}
  else if(!old){tell('Follow your case file to the secured crime scene.');if(!wasResume)openStorySection('Case')}
@@ -1201,3 +1206,14 @@ $('light').onclick=()=>{
  syncLight()
 }
 panel.addEventListener('close',()=>{if(pref.compare)graphics.change({compare:false})})
+
+// Follow the visual viewport while a phone keyboard is covering the layout.
+function keyboardInset(){
+ const v=window.visualViewport
+ if(!v)return
+ chatDrawer.style.setProperty('--drawer-height',v.height+'px')
+ chatDrawer.style.setProperty('--drawer-top',v.offsetTop+'px')
+}
+window.visualViewport?.addEventListener('resize',keyboardInset)
+window.visualViewport?.addEventListener('scroll',keyboardInset)
+keyboardInset()

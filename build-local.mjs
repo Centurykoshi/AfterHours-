@@ -5,13 +5,14 @@ import {readFileSync,writeFileSync,mkdirSync,copyFileSync,readdirSync,rmSync} fr
 import {createHash} from 'node:crypto'
 const read=f=>readFileSync(f,'utf8')
 const root='dist/public';mkdirSync(root,{recursive:true})
-const modules=['client','room-text','online-session','local-action','local-storage','vehicle-collision','vehicle-visuals','murder-scene','lighting','venues','towers','audio','world','render','three.module','three.core']
+const modules=['client','call','relay','room-text','online-session','local-action','local-storage','vehicle-collision','vehicle-visuals','murder-scene','lighting','venues','towers','audio','world','render','three.module','three.core']
 for(const k of modules){const data=k.startsWith('three')?read('play/'+k+'.js'):stripTypeScriptTypes(read('play/'+k+'.ts'));writeFileSync(root+'/'+k+'.js',data)}
 for(const name of ['case-adapter','strip-table','pending-seat-claim'])copyFileSync('play/'+name+'.mjs',root+'/'+name+'.mjs')
 const worker=read('worker.js'), marker='\nexport default {async fetch(request,env){'
 if(worker.split(marker).length!==2)throw Error('Worker entry changed; review exact rules export.')
 writeFileSync(root+'/local-rules.js','const books='+read('cases.json')+';const interviews='+read('interviews.json')+ ';const murderCase='+read('murder-case.json')+';\n'+read('murder-engine.js')+'\n'+read('murder-save-validator.js')+'\n'+worker.split(marker)[0]+'\nexport {processAction,validSoloCaseExtension}; export const caseCount=books.length+1;\n')
 for(const name of ['index','updates'])copyFileSync('public/'+name+'.html',root+'/'+name+'.html')
+writeFileSync(root+'/index.html',read('public/index.html').replace('</head>',()=>'<style>'+read('public/paper.css')+'</style></head>'))
 for(const name of ['door','quay','broadcast'])copyFileSync('play/'+name+'.mp3',root+'/'+name+'.mp3')
 writeFileSync(root+'/credits.txt',read('play/LUCIDE-LICENSE.txt')+'\n'+read('play/THREE-LICENSE.txt'))
 const files=readdirSync(root).filter(f=>f!=='sw.js').sort(),version=createHash('sha256').update(files.map(f=>f+':'+createHash('sha256').update(readFileSync(root+'/'+f)).digest('hex')).join('\n')).digest('hex').slice(0,20)
@@ -21,4 +22,4 @@ self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addA
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('after-hours-local-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!FILES.includes(u.pathname))return;e.respondWith(caches.open(CACHE).then(async c=>{return await c.match(u.pathname)||fetch(e.request)}))});
 `)
-console.log('Static local-only game built',files.length+1,'assets',version)
+console.log('After Hours built',files.length+1,'assets',version)

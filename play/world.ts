@@ -1081,15 +1081,16 @@ function paused(){return !!document.querySelector('dialog[open]')}
 function interact(){if(vehiclePending)return;if(ride){mount(0);return}if(near&&!paused()){path=[];goal=null;auto=null;near.action()}}
 let stick=[0,0]
 const joy=el('joy')
+let stickOwner=null
+const handheld=()=>innerWidth<=730||(innerHeight<=550&&innerWidth<=1000)||window.matchMedia?.('(pointer:coarse)')?.matches&&innerWidth<1100
 function joystick(e){
  const r=joy.getBoundingClientRect(),dx=e.clientX-r.x-r.width/2,dy=e.clientY-r.y-r.height/2,m=Math.max(32,Math.hypot(dx,dy))
- stick=[dx/m,dy/m];joy.firstElementChild.style.transform='translate('+stick[0]*29+'px,'+stick[1]*29+'px)'
+ const pressure=Math.min(1,Math.max(0,(Math.hypot(dx,dy)-5)/29));stick=[dx/Math.max(1,Math.hypot(dx,dy))*pressure,dy/Math.max(1,Math.hypot(dx,dy))*pressure];joy.firstElementChild.style.transform='translate('+stick[0]*29+'px,'+stick[1]*29+'px)'
 }
-joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);joystick(e)}
-joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))joystick(e)}
-const releaseStick=()=>{stick=[0,0];joy.firstElementChild.style.transform=''}
-joy.onlostpointercapture=releaseStick
-joy.onpointercancel=releaseStick
+joy.onpointerdown=e=>{if(paused()||stickOwner!==null)return;e.preventDefault();goal=null;auto=null;path=[];stickOwner=e.pointerId;joy.setPointerCapture(e.pointerId);joystick(e)}
+joy.onpointermove=e=>{if(stickOwner===e.pointerId&&joy.hasPointerCapture(e.pointerId))joystick(e)}
+const releaseStick=()=>{stickOwner=null;stick=[0,0];joy.firstElementChild.style.transform=''}
+joy.onpointerup=joy.onlostpointercapture=joy.onpointercancel=e=>{if(stickOwner===e.pointerId)releaseStick()}
 el('act').onclick=interact
 window.addEventListener('keydown',e=>{
  if(paused()||!state||vehiclePending||e.target.matches('input,textarea,select')||e.target.closest?.('#room-chat-drawer,[contenteditable=true]'))return
@@ -1119,15 +1120,17 @@ canvas.onpointerdown=e=>{
 function resize(){
  const aspect=innerWidth/innerHeight
  let width=state?(area<0?Math.max(21,Math.min(28,16*aspect)):Math.max(16.6,13.6*aspect)):Math.max(31,20*aspect)
- if(!state&&aspect<1)width=27
+ if(!state&&aspect<1)width=Math.max(14,20*aspect)
+ if(state&&handheld())width=area<0?Math.min(23,Math.max(12.8,14.5*aspect)):Math.max(14.8,12*aspect)
  if(ride)width*=1.32
- width*=area>=0?Math.max(zoom,16.6/width):zoom
+ width*=area>=0?Math.max(zoom,(handheld()?14.8:16.6)/width):zoom
  camera.left=-width/2;camera.right=width/2;camera.top=width/2/aspect;camera.bottom=-camera.top;camera.updateProjectionMatrix()
  output.fit();dirty=true
 }
+function aspectOffset(){return innerWidth<730&&innerHeight>innerWidth?7.2:-.4}
 function follow(t){
  const p=actor.body.position
- if(!state)target.set(0,0,innerWidth<580?3.3:-.4)
+ if(!state)target.set(0,0,aspectOffset())
  else if(area>=0)target.set(0,0,-.55)
  else target.set(p.x,0,p.z-1.4)
  if(focus.distanceTo(target)>.002||dirty){
@@ -1159,7 +1162,7 @@ function loop(now){
  for(let tick=0;tick<ticks;tick++){
  let a=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+stick[0]
  let b=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+stick[1]
- let dx=right.x*a+forward.x*b,dz=right.z*a+forward.z*b,speed=(keys.has('shift')?7.7:5.1)*dt/ticks
+ let dx=right.x*a+forward.x*b,dz=right.z*a+forward.z*b,speed=(keys.has('shift')||Math.hypot(...stick)>.94?7.7:5.1)*dt/ticks
  if(ride&&!goal){
  const sub=dt/ticks,cap=isCar(ride)?19:14,mag=Math.max(1,Math.hypot(dx,dz))
  const t=1-Math.exp(-sub*((a||b)?4:6))
@@ -1249,8 +1252,8 @@ function loop(now){
  if(!item.node.disabled&&d<1.75&&(!near||d<near.dist))near={...item,dist:d}
  }
  el('act').hidden=!near&&!ride
- if(ride)el('act').textContent=vehiclePending?'Parking…':'E  ·  Park '+rides[ride].label+'  ·  '+Math.round(speedNow*3.6)+' km/h'+(isCar(ride)&&damage?' · Repair':'')
- if(near)el('act').textContent='E   '+(itemPrefix(near))+near.label
+ if(ride)el('act').textContent=vehiclePending?'Parking…':(handheld()?'Park ':'E  ·  Park ')+rides[ride].label+'  ·  '+Math.round(speedNow*3.6)+' km/h'+(isCar(ride)&&damage?' · Repair':'')
+ if(near)el('act').textContent=(handheld()?'':'E   ')+(itemPrefix(near))+near.label
 }
 const itemPrefix=m=>m.ref?.label?'Drive ':m.ref?'':''
 export function lighting(){
