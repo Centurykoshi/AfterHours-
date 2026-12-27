@@ -7,7 +7,7 @@ export async function identity(){
  return {privateKey:keys.privateKey,pub:encode(await crypto.subtle.exportKey('raw',keys.publicKey))}
 }
 const rate=8000,length=2400
-export async function startRelay(ctx,stream,privateKey,pub,exchange,report){
+export async function startRelay(ctx,stream,privateKey,pub,exchange,report,nextSerial){
  const peer=await crypto.subtle.importKey('raw',decode(pub),{name:'ECDH',namedCurve:'P-256'},false,[])
  const secret=await crypto.subtle.deriveKey({name:'ECDH',public:peer},privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
  const output=ctx.createGain()
@@ -16,17 +16,19 @@ export async function startRelay(ctx,stream,privateKey,pub,exchange,report){
  const tap=ctx.createScriptProcessor(2048,1,1)
  input.connect(tap);tap.connect(ctx.destination)
  let last=0,nextAt=0,seq=0,closed=false,muted=false,deaf=false,failures=0
- let previous=null,frame=new Uint8Array(length),i=0,phase=0,sum=0,count=0,pending=0
+ let previous=[],frame=new Uint8Array(length),i=0,phase=0,sum=0,count=0,pending=0
  async function send(data){
   if(closed||pending>=3)return
   pending++
-  const serial=++seq
+  const serial=nextSerial?nextSerial():++seq
   try{
    const iv=crypto.getRandomValues(new Uint8Array(12))
    const payload=await crypto.subtle.encrypt({name:'AES-GCM',iv},secret,data)
    const current={seq:serial,nonce:encode(iv),data:encode(payload)}
    if(closed)return
-   const recent=previous?[previous,current]:[current];previous=current
+   // Include the preceding 600 ms so a slow poll can recover missed speech.
+   const recent=[...previous,current].sort((a,b)=>a.seq-b.seq)
+   previous=recent.slice(-2)
    const packets=await exchange(recent)
    if(closed)return
    failures=0
@@ -61,5 +63,5 @@ export async function startRelay(ctx,stream,privateKey,pub,exchange,report){
   if(i===length){void send(frame);frame=new Uint8Array(length);i=0}
  }
  }
- return {mute(v){muted=v;if(v){frame.fill(128);previous=null}},deafen(v){deaf=v;output.gain.value=v?0:1},close(){closed=true;tap.onaudioprocess=null;tap.disconnect();input.disconnect();output.disconnect()}}
+ return {mute(v){muted=v;if(v){frame.fill(128);previous=[]}},deafen(v){deaf=v;output.gain.value=v?0:1},close(){closed=true;tap.onaudioprocess=null;tap.disconnect();input.disconnect();output.disconnect()}}
 }

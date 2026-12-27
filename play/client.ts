@@ -330,10 +330,10 @@ function result(){
 }
 function deduce(){
  if(room?.story)return openStorySection(room.story.closed?'Resolution':'Accuse')
- const a=current(),clue=a.spots.find(s=>!s.found)
+ const a=current(),clue=a.leadsLeft&&a.spots.find(s=>!s.found)
  if(a.answers)return result()
  if(clue||room.otherLeft||!room.solo&&!room.online)return speech('Case desk',
- clue?'There are still unfiled observations. Explore the case locations and compare independent records before making your deduction.':!room.online&&!room.solo?'Your partner has not joined yet. Share the room code to open their case file.':'Your partner is still looking for evidence. Compare your own findings or share a note.',
+ clue?'File '+a.leadsLeft+' more before submitting. Extra clues earn 5 points each.':!room.online&&!room.solo?'Your partner has not joined yet. Share the room code to open their case file.':'Your partner is still looking for evidence. Compare your own findings or share a note.',
  [['Map',map],['Review clues',()=>{tab=1;journal()}],...(!room.solo&&!room.online?[['Copy room code',()=>$('code').click()]]:[])])
  if(draftAct!==room.pages.length){draftAct=room.pages.length;draft=a.fields.map(()=>[])}
  const i=a.choices.findIndex((c,j)=>draft[j].length<c.count),opts=[]
@@ -610,16 +610,16 @@ async function pollOnline(){
 function objective(r){
  if(r.story){
  const text=!r.story.records.length?'Investigate Nera’s death at the cinema.':storyNext(r);$('objective').textContent=text;$('objective').title=text+' · Open case file';$('objective').setAttribute('aria-label',text+' · Open case file')
- $('caseprogress').textContent=r.story.records.length+' filed · '+r.story.conclusions.filter(c=>c.formed).length+' findings'
+ $('caseprogress').textContent=r.story.records.length+' filed · '+r.story.accusation.requiredProof.filter(id=>r.story.conclusions.some(c=>c.id===id&&c.formed)).length+'/'+r.story.accusation.requiredProof.length+' required findings'
  $('objective').onclick=()=>openStorySection('Case');return
  }
- const a=r.pages.at(-1),lead=a.spots.find(s=>!s.found),found=a.spots.filter(s=>s.found).length
+ const a=r.pages.at(-1),lead=a.leadsLeft&&a.spots.find(s=>!s.found),found=a.spots.filter(s=>s.found).length
  const text=a.answers?(r.pages.length===4?'Case resolved · read your proof':r.ready[r.seat]?'Theory confirmed · waiting for partner':'Theory confirmed · next act'):
- lead?'Investigate the known case locations':!r.solo&&!r.online?'Invite your partner':r.otherLeft?'Partner gathering evidence · compare notes':'All evidence filed · build your theory'
+ lead?'Investigate the known case locations':!r.solo&&!r.online?'Invite your partner':r.otherLeft?'Partner gathering evidence · compare notes':'Enough evidence · build your theory'
  if($('objective').textContent!==text)$('objective').textContent=text
  $('objective').title='Open case brief: '+text
  $('objective').setAttribute('aria-label',text+' · Open case brief')
- const progress=found+'/'+a.spots.length+' evidence'+(r.solo?'':r.online?' · Partner '+r.otherLeft+' left':' · Duo seat not joined')
+ const progress=(a.leadsLeft?a.leadsLeft+' more to deduce':found+' filed · extra clues +5')+(r.solo?'':r.online?' · Partner '+r.otherLeft+' left':' · Invite partner')
  if($('caseprogress').textContent!==progress)$('caseprogress').textContent=progress
  $('objective').onclick=()=>{tab=0;query='';filter='All';journal()}
 }
@@ -640,8 +640,8 @@ function receive(r,freshClaim=false){
  writeCasePref('caseIndex',i)
  }
  const savedIndex=Number(readCasePref('caseIndex'))
- list.selectedIndex=storyMenuIndex>=0&&!readCasePref('quay.featured.murder-v1')?storyMenuIndex:Number.isInteger(savedIndex)&&savedIndex>=0&&savedIndex<list.length&&unlocked(savedIndex)?savedIndex:0
- if(storyMenuIndex>=0)writeCasePref('quay.featured.murder-v1','1')
+ const resumeSaved=Number.isInteger(savedIndex)&&unlocked(savedIndex)&&sessionStorage['resume'+savedIndex]
+ list.selectedIndex=resumeSaved?savedIndex:storyMenuIndex>=0?storyMenuIndex:0
  for(const [id,step] of [['back',-1],['forward',1]] as const)$(id).onclick=()=>{list.selectedIndex=(list.selectedIndex+step+list.length)%list.length;list.onchange();fx('paper')}
  list.onchange();return
  }
@@ -692,7 +692,7 @@ function receive(r,freshClaim=false){
  }
  if(a.answers&&!prev?.answers){if(old)fx('solve');if(r.pages.length===4)writeCasePref('solved'+r.id,'1');result()}
  else if(old&&mode==='journal'&&panel.open){
- if(a.hints.length!==prev?.hints.length||old.ready.join()!==r.ready.join()||old.otherLeft!==r.otherLeft||old.online!==r.online||a.spots.filter(s=>s.found).length!==prev.spots.filter(s=>s.found).length||JSON.stringify(a.interviews)!==JSON.stringify(prev.interviews)||JSON.stringify(a.corroborated)!==JSON.stringify(prev.corroborated)){const y=panel.scrollTop;journal();panel.scrollTop=y}
+ if(a.hints.length!==prev?.hints.length||old.ready.join()!==r.ready.join()||old.otherLeft!==r.otherLeft||a.sharedClues?.length!==prev.sharedClues?.length||old.online!==r.online||a.spots.filter(s=>s.found).length!==prev.spots.filter(s=>s.found).length||JSON.stringify(a.interviews)!==JSON.stringify(prev.interviews)||JSON.stringify(a.corroborated)!==JSON.stringify(prev.corroborated)){const y=panel.scrollTop;journal();panel.scrollTop=y}
  else if(old.notes.length!==r.notes.length||old.notes.at(-1)!==r.notes.at(-1))notes()
  }
 }
@@ -893,7 +893,7 @@ function openStoryInspection(origin,payload,id){
  const reply=await send('murder-record',{recordId:e.id,detail:option.id},true)
  if(!alive())return
  const filed=reply?.type==='room'&&reply.code===origin.code&&reply.key===origin.key&&reply.seat===origin.seat&&reply.story?.version===origin.story.version&&reply.story.records.some(x=>x.id===e.id)
- if(filed){fx('find');speech('Record filed · '+e.title,e.text,[['Back to scene',()=>panel.close()],['Review evidence',()=>openStorySection('Evidence')],...(!room.solo?[['Share records',()=>openStorySection('Evidence')]]:[])])}
+ if(filed){fx('find');speech('Record filed · '+e.title,e.text,[['Back to scene',()=>panel.close()],['Review evidence',()=>openStorySection('Evidence')],...(!room.solo?[['Build connections',()=>openStorySection('Connections')]]:[])])}
  else if(reply?.type!=='error')$('error').textContent='Record not confirmed. Inspect the actual source and retry.'
  }finally{if(alive()){submitting=false;for(const b of controls.querySelectorAll('button'))b.disabled=false}}
  })
@@ -944,7 +944,7 @@ function murderJournal(){
  const plan=storyPlan(r)
  const primary=()=>plan.action==='Copy room code'?$('code').click():go(plan.section)
  page='<small>Active murder investigation · '+esc(r.role)+'</small><h2>'+esc(s.title)+'</h2><p class="scene-text">'+esc(s.brief)+'</p><section class="next-lead"><small>Investigation objective</small><h3>'+esc(plan.label)+'</h3><p>'+esc('Explore the known scene, examine sources and compare actual records, not guesses.')+'</p><div class="tools">'+btn(plan.action,primary,'hot')+(plan.explore&&plan.section!=='Places'?btn('Explore known locations',()=>go('Places')):'')+btn('Continue investigating',()=>panel.close())+'</div></section>'
- page+='<section class="story-case-summary"><h3>Victim</h3><strong>'+esc(s.victim.name)+'</strong><p>'+esc(s.victim.role)+'</p><h3>Your investigation</h3><p>'+s.records.length+' recorded sources · '+formed.size+' established findings'+(r.solo?'':' · Your partner has a separate file. Share acquired evidence explicitly.')+'</p><div class="tools">'+btn('Open evidence',()=>go('Evidence'))+btn('People of interest',()=>go('People'))+btn('Locations',()=>go('Places'))+'</div></section>'
+ page+='<section class="story-case-summary"><h3>Victim</h3><strong>'+esc(s.victim.name)+'</strong><p>'+esc(s.victim.role)+'</p><h3>Your investigation</h3><p>'+s.records.length+' recorded sources · '+formed.size+' established findings'+(r.solo?'':' · New records are shared automatically.')+'</p><div class="tools">'+btn('Open evidence',()=>go('Evidence'))+btn('People of interest',()=>go('People'))+btn('Locations',()=>go('Places'))+'</div></section>'
  }
  if(storySection==='Evidence'){
  page=search+'<p class="story-hint">Only sources filed in your case are shown as evidence. An interview is a claim, not proof by itself.</p>'
@@ -973,11 +973,12 @@ function murderJournal(){
  page+='<h3>Record history</h3>'+[...s.records].sort((a,b)=>(a.foundAt||0)-(b.foundAt||0)).map(e=>card(e.title,'<p>'+esc(location(e.location))+'</p>',storyTime(e.foundAt),'','got')).join('')
  }
  if(storySection==='Connections'){
- page='<h3>Build your case</h3><p>Select a question, then choose relevant filed records. In duo, share your records before combining them. The game tests the relationship; it does not choose evidence for you.</p><div class="story-conclusions">'
- for(const c of s.conclusions){
+ page='<h3>Build your case</h3><p>Select a question, then choose relevant filed records. Three findings unlock the accusation. Optional findings earn 10 points each.</p><div class="story-conclusions">'
+ const required=id=>s.accusation.requiredProof.includes(id)
+ for(const c of [...s.conclusions].sort((a,b)=>Number(required(b.id))-Number(required(a.id)))){
  const unmet=(c.requires||[]).filter(id=>!formed.has(id))
  const selected=c.id===storySelectedConclusion
- page+='<article class="record story-conclusion '+(c.formed?'got':'')+'"><small>'+esc(c.formed?'Established':unmet.length?'Prerequisite pending':'Open question')+'</small><h3>'+esc(c.label)+'</h3>'+(c.formed?'<p>'+esc(c.text)+'</p><p class="record-meta">'+esc(labels(c.recordIds||[]).join(' · '))+'</p>':unmet.length?'<p>'+esc('First establish: '+unmet.map(id=>s.conclusions.find(x=>x.id===id)?.label||id).join(' · '))+'</p>':c.tool==='access-timeline'?btn('Open physical light table',()=>openStoryReconstruction(r,c),'hot',s.closed):btn(selected?'Selecting records':'Choose records',()=>{storySelectedConclusion=c.id;storyRecordSelection=[];murderJournal();$('story-selection')?.scrollIntoView({block:'start',behavior:'instant'})},selected?'active':'',s.closed))+'</article>'
+ page+='<article class="record story-conclusion '+(c.formed?'got':'')+'"><small>'+esc(c.formed?'Established':required(c.id)?'Required':'Optional · +10')+'</small><h3>'+esc(c.label)+'</h3>'+(c.formed?'<p>'+esc(c.text)+'</p><p class="record-meta">'+esc(labels(c.recordIds||[]).join(' · '))+'</p>':unmet.length?'<p>'+esc('First establish: '+unmet.map(id=>s.conclusions.find(x=>x.id===id)?.label||id).join(' · '))+'</p>':c.tool==='access-timeline'?btn('Open physical light table',()=>openStoryReconstruction(r,c),'hot',s.closed):btn(selected?'Selecting records':'Choose records',()=>{storySelectedConclusion=c.id;storyRecordSelection=[];murderJournal();$('story-selection')?.scrollIntoView({block:'start',behavior:'instant'})},selected?'active':'',s.closed))+'</article>'
  }
  page+='</div>'
  const c=s.conclusions.find(x=>x.id===storySelectedConclusion&&!x.formed&&!x.tool&&!(x.requires||[]).some(id=>!formed.has(id)))
@@ -994,16 +995,16 @@ function murderJournal(){
  if(s.closed){page='<h3>Case closed</h3>'+btn('Read resolution',()=>go('Resolution'),'hot')}
  else{
  const missing=s.accusation.requiredProof.filter(id=>!formed.has(id))
- page='<h3>Submit a supported explanation</h3><p>Choose your own explanation, then select the established findings that support it. In duo both detectives must agree before resolution.</p>'
+ page='<h3>Submit a supported explanation</h3><p>Choose your explanation. Required findings are attached automatically. In duo both detectives must agree before resolution.</p>'
  if(s.review)page+='<p role="status" class="story-review">'+esc(s.review)+'</p>'
  page+='<p class="record-meta">'+esc(r.solo?'Solo investigation':(s.votes[r.seat]?'Your accusation submitted':'Your accusation not submitted')+' · '+(s.votes[1-r.seat]?'Partner has submitted':'Partner has not submitted'))+'</p>'
  if(missing.length)page+='<section class="next-lead"><strong>Establish the required findings first</strong><p>'+esc(missing.map(id=>s.conclusions.find(c=>c.id===id)?.label||id).join(' · '))+'</p>'+btn('Review connections',()=>go('Connections'),'hot')+'</section>'
  else{
- const proofIds=(storyVoteDraft.proofIds||[]).filter(id=>formed.has(id))
+ const proofIds=[...s.accusation.requiredProof]
  storyVoteDraft.proofIds=proofIds
  page+='<form id="story-vote" class="story-vote">'
  for(const f of s.accusation.fields)page+='<label>'+esc(f.label)+'<select required data-vote-field="'+esc(f.id)+'"><option value="">Choose…</option>'+f.options.map(o=>'<option value="'+esc(o.id)+'"'+(storyVoteDraft[f.id]===o.id?' selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label>'
- page+='<fieldset><legend>Findings supporting your explanation</legend>'+[...formed.values()].map(c=>'<label class="story-proof"><input type="checkbox" data-proof-id="'+esc(c.id)+'"'+(proofIds.includes(c.id)?' checked':'')+'><span><strong>'+esc(c.label)+'</strong><small>'+esc(c.text)+'</small></span></label>').join('')+'</fieldset><button type="submit" class="hot">Submit accusation</button></form>'
+ page+='<fieldset><legend>Evidence attached automatically</legend>'+proofIds.map(id=>formed.get(id)).map(c=>'<p><strong>'+esc(c.label)+'</strong><br>'+esc(c.text)+'</p>').join('')+'</fieldset><button type="submit" class="hot">Submit accusation</button></form>'
  }
  }
  }
@@ -1024,7 +1025,6 @@ function murderJournal(){
  if($('story-vote')){
  const form=$('story-vote')
  for(const el of form.querySelectorAll('[data-vote-field]'))el.onchange=()=>{storyVoteDraft[el.dataset.voteField]=el.value}
- for(const el of form.querySelectorAll('[data-proof-id]'))el.onchange=()=>{const ids=new Set(storyVoteDraft.proofIds);if(el.checked)ids.add(el.dataset.proofId);else ids.delete(el.dataset.proofId);storyVoteDraft.proofIds=[...ids]}
  form.onsubmit=e=>{e.preventDefault();if(!storySame(r)||room.story.closed)return
  const out={};for(const f of room.story.accusation.fields){if(!f.options.some(o=>o.id===storyVoteDraft[f.id])){$('error').textContent='Choose an option for each question.';return}out[f.id]=storyVoteDraft[f.id]}
  const real=new Set(room.story.conclusions.filter(c=>c.formed).map(c=>c.id)),proofIds=[...new Set(storyVoteDraft.proofIds)].filter(id=>real.has(id))
@@ -1077,9 +1077,9 @@ function journal(){
  let page=''
  if(tab===0){
  page='<small>Act '+r.pages.length+' of 4 · '+escapeText(r.role)+'</small><h2>'+escapeText(a.name)+'</h2>'
- const lead=a.spots.find(s=>!s.found)
+ const lead=a.leadsLeft&&a.spots.find(s=>!s.found)
  page+='<section class="next-lead"><small>Investigation objective</small><h3>'+escapeText(a.answers?'Theory confirmed':lead?'Find your next piece of evidence':!r.solo&&!r.online?'Invite your partner':r.otherLeft?'Compare your case files':'Build your theory')+'</h3>'
- page+=lead?'<p>Explore the known case locations and file independent observations. The case file will not tell you which object holds the next clue.</p><div class="tools">'+btn('Open town map',map,'hot')+btn('Start investigating',()=>panel.close())+'</div>':a.answers?'<p>'+escapeText(a.reveal)+'</p>'+btn('See resolution',result,'hot'):!r.solo&&!r.online?'<p>Your partner receives a different set of case files. Share the code; you can keep searching separately.</p>'+btn('Copy room code',()=>$('code').click()):r.otherLeft?'<p>Your partner has '+r.otherLeft+' evidence locations left. Share deductions using your own file.</p>'+btn('Case notes',()=>go(4)):btn('Open deduction',deduce,'hot')
+ page+=lead?'<p>Explore the known case locations and file independent observations. File '+a.leadsLeft+' more to unlock deduction. Additional clues earn 5 points each.</p><div class="tools">'+btn('Open town map',map,'hot')+btn('Start investigating',()=>panel.close())+'</div>':a.answers?'<p>'+escapeText(a.reveal)+'</p>'+btn('See resolution',result,'hot'):!r.solo&&!r.online?'<p>Your partner receives a different set of case files. Share the code; you can keep searching separately.</p>'+btn('Copy room code',()=>$('code').click()):r.otherLeft?'<p>Your partner has '+r.otherLeft+' evidence locations left. Share deductions using your own file.</p>'+btn('Case notes',()=>go(4)):btn('Open deduction',deduce,'hot')
  page+='</section><p class="scene-text">'+escapeText(a.scene)+'</p>'+witnessCards(a,true)+'<h3>Deduction rules</h3><div class="rule">'+escapeText(a.rules)+'</div><h3>People of interest</h3><div class="tools">'+r.cast.map(x=>btn(x,()=>{tab=1;filter='All';query=x;journal()})).join('')+'</div>'
  page+='<details><summary>Side challenge</summary><p>'+escapeText(a.fun)+'</p></details>'+safeReasoningHints(a).map((x,i)=>'<p><b>Reasoning hint '+(i+1)+'</b> '+escapeText(x)+'</p>').join('')
  if(!a.answers&&a.hints.length<3)page+=btn('Request reasoning hint · costs 15 completion points',()=>send('hint',{count:a.hints.length}))
@@ -1089,12 +1089,12 @@ function journal(){
  const options=clues?['All','Found','Missing','Pinned','Reviewed']:['All','Recorded','Missing']
  if(!options.includes(filter))filter='All'
  page='<div class="tools"><input id="searchbook" type="search" placeholder="Search '+(clues?'evidence or names':'items or venues')+'" value="'+escapeText(query)+'">'+options.map(f=>btn(f,()=>{filter=f;journal()},filter===f?'active':'')).join('')+'</div><div id="matches"></div><div class="cards">'
- const list=clues?[...a.spots].sort((s,t)=>Number(data.pins.includes(t.id))-Number(data.pins.includes(s.id))):catalog
+ const list=clues?[...a.spots,...(a.sharedClues||[])].sort((s,t)=>Number(data.pins.includes(t.id))-Number(data.pins.includes(s.id))):catalog
  for(const s of list){
  const found=clues?s.found:collected(s.id),pin=data.pins.includes(s.id),read=data.checked.includes(s.id)
  if((filter==='Found'||filter==='Recorded')&&!found||filter==='Missing'&&found||filter==='Pinned'&&!pin||filter==='Reviewed'&&!read)continue
  const searchText=clues?(found?[spot(s),...s.lines].join(' '):'Unfiled source'):[s.name,s.v.name,s.v.stations[s.k]].join(' ')
- page+='<article class="record '+(found?'got':'')+'" data-search="'+escapeText(searchText)+'"><small>'+(found?'✓ ': '○ ')+escapeText(clues?(found?spot(s):'Unfiled source'):s.v.name+' · '+s.v.stations[s.k])+'</small>'
+ page+='<article class="record '+(found?'got':'')+'" data-search="'+escapeText(searchText)+'"><small>'+(found?'✓ ': '○ ')+escapeText(clues?(found?(s.seat!==r.seat&&!r.solo?'Partner · ':'')+spot(s):'Unfiled source'):s.v.name+' · '+s.v.stations[s.k])+'</small>'
  if(clues){
  page+='<p>'+(found?s.lines.join('<br>'):'Investigate the known scenes')+'</p><div class="tools">'+(found?btn(pin?'Unpin':'Pin',()=>toggle(data.pins,s.id))+btn(read?'Reviewed ✓':'Mark reviewed',()=>toggle(data.checked,s.id))+btn('Link',()=>{chosen=String(s.id);go(2)})+(s.artifact&&s.inspection&&typeof inspectRecordedArtifact==='function'?btn('Inspect record',()=>inspectRecordedArtifact(s.id)):''):btn('Open map',map))+'</div>'
  }else page+='<h3>'+s.name+'</h3>'+btn('Visit',()=>{panel.close();travel(s.v.x,s.v.z+4.26)})
@@ -1103,7 +1103,7 @@ function journal(){
  page+='</div>'
  }
  if(tab===2){
- const found=a.spots.filter(s=>s.found)
+ const found=[...a.spots,...(a.sharedClues||[])].filter(s=>s.found)
  page='<h3>Connections</h3><p>Select two pieces of evidence to link them. Select a connection to remove it.</p><div class="tools">'
  for(const s of found)page+=btn(spot(s),()=>{
  if(chosen&&chosen!==String(s.id)){const pair=[Number(chosen),s.id].sort((a,b)=>a-b).join('-');if(!data.links.includes(pair))data.links.push(pair);chosen='';save()}else chosen=chosen?'':String(s.id)

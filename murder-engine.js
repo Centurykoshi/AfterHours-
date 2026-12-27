@@ -46,7 +46,9 @@ function applyMurderAction(r,i,m){
    if(!murderHas(s.examined,e.id))return bad('Examine this source before recording an observation.');
    if(m.detail!==(e.detailAnswer??'record'))return bad('That observation does not match the examined source. Check it again.');
    if(murderHas(s.records,e.id))return unchanged;
-   s.records[e.id]={at:Date.now(),by:i};award(5);return changed;
+   s.records[e.id]={at:Date.now(),by:i};
+   if(!r.solo)s.shared.push(e.id);
+   award(5);return changed;
   }
   if(!murderHas(s.records,e.id))return bad('Record this observation before sharing it.');
   if(r.solo||s.shared.includes(e.id))return unchanged;
@@ -73,7 +75,7 @@ function applyMurderAction(r,i,m){
   const fields=murderCase.accusation.fields;
   if(!murderCase.suspects.some(x=>x.id===m.suspect)||fields.filter(x=>x.id!=='suspect').some(f=>!f.options.some(o=>o.id===m[f.id])))return bad('Choose a suspect, motive and contradicted explanation.');
   if(!murderList(m.proofIds,murderCase.conclusions.length)||!m.proofIds.every(x=>murderHas(s.inferences,x)))return bad('Only established conclusions can support a submitted theory.');
-  if(murderCase.accusation.requiredProof.some(id=>!m.proofIds.includes(id)))return bad('The theory still needs established timing, physical reconstruction, presence, alibi and motive evidence.');
+  if(murderCase.accusation.requiredProof.some(id=>!m.proofIds.includes(id)))return bad('The theory still needs the reconstructed timeline, presence and motive.');
   const vote={suspect:m.suspect,motive:m.motive,falseAlibi:m.falseAlibi,proofIds:[...m.proofIds].sort()};
   if(s.votes[i]&&JSON.stringify(s.votes[i])===JSON.stringify(vote))return unchanged;
   s.votes[i]=vote;s.review=null;

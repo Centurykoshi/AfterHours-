@@ -2,7 +2,7 @@ import {isRoomTextType,validateRoomTextAction,applyRoomText,roomTextView} from '
 import {withMurderReasoningHint} from './reasoning-hints.mjs';
 // Transport-neutral authoritative room service. No DB client at module load.
 import {randomBytes,randomInt,createHash,timingSafeEqual} from 'node:crypto';
-import {books,murderCase,MURDER_MODE,murderInitial,applyMurderAction,noteIdPattern,noteDigest,ttl,NOTE_RECEIPTS_PER_SEAT,fail,norm,spots,topics,accessible,topicStatus,foundEvidence,view} from './game-rules.mjs';
+import {books,murderCase,MURDER_MODE,murderInitial,applyMurderAction,noteIdPattern,noteDigest,ttl,NOTE_RECEIPTS_PER_SEAT,fail,norm,spots,leadsLeft,topics,accessible,topicStatus,foundEvidence,view} from './game-rules.mjs';
 import {freshVehicles,vehicleProjection,applyVehicleAction} from './game-vehicles.mjs';
 import {validateGameAction,credentialPattern,codePattern,digestPattern} from './game-request.mjs';
 const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -134,7 +134,7 @@ async function processAction(input){
   }else if(m.type==='hint'&&!r.solved&&m.count===r.hints)r.hints=Math.min(3,r.hints+1)
   else if(m.type==='answer'&&!r.solved){
    if(!r.solo&&r.keys.length!==2)return fail('Invite a partner first, or start a solo case.')
-   if([0,1].some(k=>spots(r,k,r.index).some(s=>!s.found)))return fail('Search all marked objects first.')
+   if([0,1].some(k=>leadsLeft(r,k,r.index)>0))return fail('File the minimum evidence for this act first.')
    const a=books[r.id].acts[r.index]
    if(!Array.isArray(m.values)||m.values.length!==a.answers.length||!a.answers.every((xs,j)=>typeof m.values[j]==='string'&&norm(xs.join(' '))===norm(m.values[j])))return fail('That theory leaves a contradiction. Try another combination.')
    r.points=(r.points||0)+100-15*r.hints;r.solved=true

@@ -20,7 +20,7 @@ export function mountStripTable(host,{view,caseId,onSubmit}){
  if(slips.children.length)section.append(slips)
  let alive=true
  const destroy=()=>{alive=false;root.replaceChildren()}
- if(!view.ready){section.append(tag('p','Collect the register and the two independent time records. Only records you have acquired or explicitly shared are shown here.','locked'));return {destroy}}
+ if(!view.ready){section.append(tag('p','Collect the register and either the medical brief or both independent time records. New records are shared automatically in co-op.','locked'));return {destroy}}
  const well=tag('div',null,'well'),rail=tag('div',null,'rail'),plot=tag('div',null,'plot'),span=tag('i',null,'interval'),ticks=tag('div',null,'ticks'),reg=tag('div',null,'register'),rows=tag('div',null,'rows'),actions=tag('div',null,'actions'),message=tag('p','','feedback')
  message.setAttribute('role','status');message.setAttribute('aria-live','polite')
  const vals=view.acceptedWindow?[...view.acceptedWindow]:[view.lo,view.hi],picked=new Set(view.acceptedRows||[]),clips=[],grips=[],inputs=[],labels=[],rowButtons=new Map,stamps=new Map

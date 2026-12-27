@@ -9,16 +9,22 @@ export function setupCall(room,media=navigator.mediaDevices){
  const audio=document.createElement('audio')
  audio.autoplay=true;audio.setAttribute('playsinline','');audio.hidden=true
  bar.append(audio)
- let epoch=0,token='',other='',timer,stream,pc,beat=0,failedAt=0,failures=0,received=false
+ let epoch=0,token='',other='',timer,stream,pc,beat=0,failedAt=0,failures=0,received=false,staleSince=0,joined=false,serial=0
+ let wakeTimer=false
+ function wake(){
+ if(!stream||!joined||!wakeTimer)return
+ clearTimeout(timer);void tick(epoch)
+ }
  const status=t=>{if($('call-state').textContent===t)return;$('call-state').textContent=t;$('mic').title=t;$('mic').setAttribute('aria-label',t+' · '+$('mic').textContent)}
  const id=()=>crypto.randomUUID()
  const signal=async(op,description=null)=>{
  const response=await fetch('/api/voice',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},
  body:JSON.stringify({type:'call',code:room.code,key:room.key,op,token,to:other,description,pub:keys?.pub,relay:useRelay}),signal:AbortSignal.timeout(8500),keepalive:op==='leave'})
+ if(response.status===403)throw Error('Room expired')
  if(!response.ok)throw Error('network')
  const data=await response.json()
  if(data.type!=='call')throw Error(data.message||'signaling')
- return data.peer
+ return data
  }
  function resetLink(){
  relay?.close();relay=null
@@ -26,7 +32,7 @@ export function setupCall(room,media=navigator.mediaDevices){
  audio.srcObject=null;received=false;other='';failedAt=0;$('playpeer').hidden=true
  }
  function stop(text='Voice off'){
- epoch++;clearTimeout(timer)
+ epoch++;clearTimeout(timer);wakeTimer=joined=false;staleSince=serial=0
  if(token&&stream)signal('leave').catch(()=>{})
  resetLink();ctx?.close().catch(()=>{});ctx=keys=null;useRelay=false;$('relaycall').hidden=true;stream?.getTracks().forEach(t=>t.stop());stream=null;token='';beat=failures=0
  $('joincall').textContent='Join voice';$('mic').textContent='Voice';$('mic').dataset.state='off'
@@ -58,12 +64,20 @@ export function setupCall(room,media=navigator.mediaDevices){
  }
  async function tick(n,op='read'){
  if(n!==epoch||!stream)return
+ wakeTimer=false
  let next='read'
  try{
  const write=op==='join'||Date.now()-beat>4800
- const peer=await signal(op==='join'?'join':write?'beat':'read',pc?.localDescription)
+ const {peer,stale}=await signal(op==='join'?'join':write?'beat':'read',pc?.localDescription)
  if(n!==epoch)return
- if(write)beat=Date.now()
+ if(write){beat=Date.now();joined=true}
+ // A missed heartbeat can coexist with a healthy WebRTC media stream.
+ // A real leave deletes the row and must take effect immediately.
+ if(pc?.connectionState==='connected')failedAt=0
+ if(!stale)staleSince=0
+ if(stale&&(pc||relay)&&Date.now()-(staleSince||=Date.now())<15000){
+ status('Checking partner connection…')
+ }else
  if(!peer){
  if(pc||relay)resetLink()
  status('Waiting for partner to join voice')
@@ -79,7 +93,7 @@ export function setupCall(room,media=navigator.mediaDevices){
  if(!data.frames)throw Error('Voice unavailable')
  return data.frames
  }
- const nextRelay=await startRelay(ctx,stream,keys.privateKey,peer.pub,endpoint,text=>{if(n===epoch){status(text);$('playpeer').hidden=ctx.state==='running'}})
+ const nextRelay=await startRelay(ctx,stream,keys.privateKey,peer.pub,endpoint,text=>{if(n===epoch){status(text);$('playpeer').hidden=ctx.state==='running'}},()=>++serial)
  if(n!==epoch){nextRelay.close();return}
  relay=nextRelay;relay.mute(!stream.getAudioTracks()[0].enabled);relay.deafen(audio.muted)
  $('relaycall').hidden=true
@@ -98,7 +112,7 @@ export function setupCall(room,media=navigator.mediaDevices){
  link.onicegatheringstatechange=()=>{if(link.iceGatheringState==='complete')finish()}
  })
  if(n!==epoch||pc!==link)return
- await signal('beat',link.localDescription);beat=Date.now()
+ await signal('beat',link.localDescription);if(n!==epoch)return;beat=Date.now()
  }else if(room.seat===0&&peer.to===token&&peer.description?.type==='answer'&&!link.remoteDescription){
  await link.setRemoteDescription(peer.description)
  }
@@ -112,12 +126,16 @@ export function setupCall(room,media=navigator.mediaDevices){
  failures=0
  }catch(e){
  if(n!==epoch)return
- if(++failures>=6)return stop('Voice interrupted. Tap Join voice to retry.')
+ if(e.message==='Room expired')return stop('Room expired. Reopen the case to join voice.')
+ failures=Math.min(5,failures+1)
  if(e.message==='Call changed')return stop('Voice opened on another tab.')
  status('Reconnecting voice…')
- if(!beat)next='join'
+ if(!joined)next='join'
  }
- if(n===epoch)timer=setTimeout(()=>tick(n,next),next==='join'?900:(relay||pc?.connectionState==='connected')?2200:1100)
+ if(n===epoch){
+ const delay=failures?Math.min(8000,500*2**failures):next==='join'?900:(relay||pc?.connectionState==='connected')?2200:1100
+ wakeTimer=true;timer=setTimeout(()=>tick(n,next),delay)
+ }
  }
  const toggleMute=()=>{
  if(!stream)return
@@ -146,9 +164,10 @@ export function setupCall(room,media=navigator.mediaDevices){
  }catch(e){if(n===epoch)stop(e.name==='NotAllowedError'?'Allow microphone access in site settings, then rejoin in a full browser tab.':e.name==='NotFoundError'?'No microphone found. Connect one and rejoin.':'Microphone busy. Close other audio apps and rejoin.')}
  }
  $('mutecall').onclick=toggleMute
- $('relaycall').onclick=()=>{useRelay=true;status('Requesting encrypted relay…');beat=0}
+ $('relaycall').onclick=()=>{useRelay=true;status('Requesting encrypted relay…');beat=0;wake()}
  $('playpeer').onclick=()=>{ctx?.resume().catch(()=>{});hear()}
  $('deafen').onclick=()=>{audio.muted=!audio.muted;relay?.deafen(audio.muted);if(!audio.muted)hear();$('deafen').textContent=audio.muted?'Hear partner':'Deafen'}
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){ctx?.resume().catch(()=>{});hear()}})
+ window.addEventListener('online',wake)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){ctx?.resume().catch(()=>{});hear();wake()}})
  window.addEventListener('pagehide',()=>stop())
 }

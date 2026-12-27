@@ -34,7 +34,7 @@ async function voice(request){
   }
   ready??=q(schema).catch(e=>{ready=null;throw e})
   await ready
-  await q("DELETE FROM after_hours_voice WHERE seen<now()-interval '1 minute'")
+  await q("DELETE FROM after_hours_voice WHERE seen<now()-interval '5 minutes'")
  }
  const args=[m.code,i,m.token]
  if(m.op==='leave'){
@@ -42,12 +42,12 @@ async function voice(request){
   return reply({type:'call',peer:null})
  }
  if(m.op==='frames'){
-  if(!id(m.to)||!Array.isArray(m.frames)||!m.frames.length||m.frames.length>2||!m.frames.every(validFrame))return fail()
+  if(!id(m.to)||!Array.isArray(m.frames)||!m.frames.length||m.frames.length>3||!m.frames.every(validFrame))return fail()
   const result=await q(`WITH participant AS (
-    SELECT token,frames,sent,recipient FROM after_hours_voice WHERE room=$1 AND seat<>$2 AND token=$4 AND seen>now()-interval '20 seconds'
+    SELECT token,frames,sent,recipient FROM after_hours_voice WHERE room=$1 AND seat<>$2 AND token=$4 AND seen>now()-interval '60 seconds'
    ), sent_packet AS (
     UPDATE after_hours_voice SET recipient=$4,frames=$5,seq=$6,sent=now()
-    WHERE room=$1 AND seat=$2 AND token=$3 AND peer->>'relay'='true' AND seen>now()-interval '20 seconds'
+    WHERE room=$1 AND seat=$2 AND token=$3 AND peer->>'relay'='true' AND seen>now()-interval '60 seconds'
     AND (recipient IS DISTINCT FROM $4 OR seq<$6) AND EXISTS(SELECT 1 FROM participant) RETURNING seat
    ) SELECT frames FROM participant WHERE EXISTS (SELECT 1 FROM sent_packet) AND recipient=$3 AND sent>now()-interval '2200 milliseconds'`,
    [...args,m.to,JSON.stringify(m.frames),m.frames.at(-1).seq])
@@ -63,7 +63,7 @@ async function voice(request){
    'UPDATE after_hours_voice SET peer=$4,seen=now() WHERE room=$1 AND seat=$2 AND token=$3',[...args,JSON.stringify(peer)])
   if(!change.rowCount)return fail('Call changed',200)
  }
- const result=await q("SELECT peer FROM after_hours_voice WHERE room=$1 AND seat<>$2 AND seen>now()-interval '20 seconds'",[m.code,i])
- return reply({type:'call',peer:result.rows[0]?.peer||null})
+ const result=await q("SELECT peer,seen<=now()-interval '60 seconds' AS stale FROM after_hours_voice WHERE room=$1 AND seat<>$2",[m.code,i])
+ return reply({type:'call',peer:result.rows[0]?.stale?null:result.rows[0]?.peer||null,stale:!!result.rows[0]?.stale})
 }
 export default {async fetch(req){try{return await voice(req)}catch(e){if(e instanceof SyntaxError)return fail();return fail('Voice unavailable',503)}}}

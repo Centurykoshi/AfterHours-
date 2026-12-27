@@ -51,7 +51,9 @@ function applyMurderAction(r,i,m){
    if(!murderHas(s.examined,e.id))return bad('Examine this source before recording an observation.');
    if(m.detail!==(e.detailAnswer??'record'))return bad('That observation does not match the examined source. Check it again.');
    if(murderHas(s.records,e.id))return unchanged;
-   s.records[e.id]={at:Date.now(),by:i};award(5);return changed;
+   s.records[e.id]={at:Date.now(),by:i};
+   if(!r.solo)s.shared.push(e.id);
+   award(5);return changed;
   }
   if(!murderHas(s.records,e.id))return bad('Record this observation before sharing it.');
   if(r.solo||s.shared.includes(e.id))return unchanged;
@@ -78,7 +80,7 @@ function applyMurderAction(r,i,m){
   const fields=murderCase.accusation.fields;
   if(!murderCase.suspects.some(x=>x.id===m.suspect)||fields.filter(x=>x.id!=='suspect').some(f=>!f.options.some(o=>o.id===m[f.id])))return bad('Choose a suspect, motive and contradicted explanation.');
   if(!murderList(m.proofIds,murderCase.conclusions.length)||!m.proofIds.every(x=>murderHas(s.inferences,x)))return bad('Only established conclusions can support a submitted theory.');
-  if(murderCase.accusation.requiredProof.some(id=>!m.proofIds.includes(id)))return bad('The theory still needs established timing, physical reconstruction, presence, alibi and motive evidence.');
+  if(murderCase.accusation.requiredProof.some(id=>!m.proofIds.includes(id)))return bad('The theory still needs the reconstructed timeline, presence and motive.');
   const vote={suspect:m.suspect,motive:m.motive,falseAlibi:m.falseAlibi,proofIds:[...m.proofIds].sort()};
   if(s.votes[i]&&JSON.stringify(s.votes[i])===JSON.stringify(vote))return unchanged;
   s.votes[i]=vote;s.review=null;
@@ -158,6 +160,11 @@ function interviewView(r,i,j){
  const corroborated=available.filter(t=>topicStatus(r,j,t.id)?.challenged&& !accessible(r,i,t)).map(t=>{const at=topicStatus(r,j,t.id)?.challengedAt;return {id:t.id,title:t.title,venue:t.venue,seat:t.seat,...(validTime(at)?{challengedAt:at}:{})}})
  return {interviews:visible,corroborated}
 }
+// Each detective contributes roughly 45% of their own leads. Extra finds still earn points.
+function leadsLeft(r,i,j){
+ const list=spots(r,i,j)
+ return Math.max(0,Math.round(list.length*0.45)-list.filter(s=>s.found).length)
+}
 function choices(b,a,j){
  const extras=[
  [['Arch','Mint','Stable','Well','Cinema','Pantry','Jetty','Gate'],['Drum','Rose','Pearl','Kite','Bell','Moon'],['23:27','23:32','23:37','23:42','23:47']],
@@ -172,11 +179,12 @@ function view(r,i,version){
  const pages=b.acts.slice(0,r.index+1).map((a,j)=>({
    choices:choices(b,a,j),name:a.name,scene:a.scene,rules:a.rules,fun:a.fun,fields:a.fields,
    spots:spots(r,i,j),
+   leadsLeft:leadsLeft(r,i,j),sharedClues:r.solo?[]:spots(r,1-i,j).filter(s=>s.found&&s.foundAt),
    ...interviewView(r,i,j),
    hints:reasoningLegacyHints(a,j===r.index?r.hints:0),
    ...(j<r.index||r.solved?{answers:a.answers.map(xs=>xs.join(' · ')),proof:a.proof,reveal:a.reveal}:{})
  }))
- return {type:'room',version,points:r.points||0,born:r.born,partner:r.pos?.[1-i]??null,avatar:(i+(r.avatar||0))%2,otherLeft:r.solo?0:spots(r,1-i,r.index).filter(s=>!s.found).length,solo:r.solo,id:r.id,title:b.title,cast:b.cast,role:r.solo?'Both case files':b.roles[i],seat:i,code:r.code,online:r.keys.length===2,ready:r.ready,notes:r.notes,pages}
+ return {type:'room',version,points:r.points||0,born:r.born,partner:r.pos?.[1-i]??null,avatar:(i+(r.avatar||0))%2,otherLeft:r.solo?0:leadsLeft(r,1-i,r.index),solo:r.solo,id:r.id,title:b.title,cast:b.cast,role:r.solo?'Both case files':b.roles[i],seat:i,code:r.code,online:r.keys.length===2,ready:r.ready,notes:r.notes,pages}
 }
 
-export {books,murderCase,MURDER_MODE,murderInitial,applyMurderAction,noteIdPattern,noteDigest,ttl,NOTE_RECEIPTS_PER_SEAT,fail,norm,spots,topics,accessible,topicStatus,foundEvidence,view};
+export {books,murderCase,MURDER_MODE,murderInitial,applyMurderAction,noteIdPattern,noteDigest,ttl,NOTE_RECEIPTS_PER_SEAT,fail,norm,spots,leadsLeft,topics,accessible,topicStatus,foundEvidence,view};

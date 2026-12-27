@@ -62,6 +62,11 @@ function interviewView(r,i,j){
  const corroborated=available.filter(t=>topicStatus(r,j,t.id)?.challenged&& !accessible(r,i,t)).map(t=>{const at=topicStatus(r,j,t.id)?.challengedAt;return {id:t.id,title:t.title,venue:t.venue,seat:t.seat,...(validTime(at)?{challengedAt:at}:{})}})
  return {interviews:visible,corroborated}
 }
+// Each detective contributes roughly 45% of their own leads. Extra finds still earn points.
+function leadsLeft(r,i,j){
+ const list=spots(r,i,j)
+ return Math.max(0,Math.round(list.length*0.45)-list.filter(s=>s.found).length)
+}
 function choices(b,a,j){
  const extras=[
  [['Arch','Mint','Stable','Well','Cinema','Pantry','Jetty','Gate'],['Drum','Rose','Pearl','Kite','Bell','Moon'],['23:27','23:32','23:37','23:42','23:47']],
@@ -76,11 +81,12 @@ function view(r,i,version){
  const pages=b.acts.slice(0,r.index+1).map((a,j)=>({
    choices:choices(b,a,j),name:a.name,scene:a.scene,rules:a.rules,fun:a.fun,fields:a.fields,
    spots:spots(r,i,j),
+   leadsLeft:leadsLeft(r,i,j),sharedClues:r.solo?[]:spots(r,1-i,j).filter(s=>s.found&&s.foundAt),
    ...interviewView(r,i,j),
    hints:a.hints.slice(0,j===r.index?r.hints:0),
    ...(j<r.index||r.solved?{answers:a.answers.map(xs=>xs.join(' · ')),proof:a.proof,reveal:a.reveal}:{})
  }))
- return {type:'room',version,points:r.points||0,born:r.born,partner:r.pos?.[1-i]??null,avatar:(i+(r.avatar||0))%2,otherLeft:r.solo?0:spots(r,1-i,r.index).filter(s=>!s.found).length,solo:r.solo,id:r.id,title:b.title,cast:b.cast,role:r.solo?'Both case files':b.roles[i],seat:i,code:r.code,key:r.keys[i],online:r.keys.length===2,ready:r.ready,notes:r.notes,pages}
+ return {type:'room',version,points:r.points||0,born:r.born,partner:r.pos?.[1-i]??null,avatar:(i+(r.avatar||0))%2,otherLeft:r.solo?0:leadsLeft(r,1-i,r.index),solo:r.solo,id:r.id,title:b.title,cast:b.cast,role:r.solo?'Both case files':b.roles[i],seat:i,code:r.code,key:r.keys[i],online:r.keys.length===2,ready:r.ready,notes:r.notes,pages}
 }
 async function processAction(db,m){
  const now=Date.now()
@@ -157,7 +163,7 @@ async function processAction(db,m){
   }else if(m.type==='hint'&&!r.solved&&m.count===r.hints)r.hints=Math.min(3,r.hints+1)
   else if(m.type==='answer'&&!r.solved){
    if(!r.solo&&r.keys.length!==2)return fail('Invite a partner first, or start a solo case.')
-   if([0,1].some(k=>spots(r,k,r.index).some(s=>!s.found)))return fail('Search all marked objects first.')
+   if([0,1].some(k=>leadsLeft(r,k,r.index)>0))return fail('File the minimum evidence for this act first.')
    const a=books[r.id].acts[r.index]
    if(!Array.isArray(m.values)||m.values.length!==a.answers.length||!a.answers.every((xs,j)=>typeof m.values[j]==='string'&&norm(xs.join(' '))===norm(m.values[j])))return fail('That theory leaves a contradiction. Try another combination.')
    r.points=(r.points||0)+100-15*r.hints;r.solved=true

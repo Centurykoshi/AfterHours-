@@ -45,21 +45,21 @@ for(const solo of [true,false])for(const variant of [0,1]){
  let v=u;if(!solo){const joined=await call('join',{code:u.code});v=actor(joined);hidden(joined,1,false);eq(joined.online,true);await err(u,'murder-examine',{recordId:'access_log'});await err(v,'murder-examine',{recordId:'medical_brief'});await err(u,'murder-share',{recordId:'access_log'});await err({...u,key:'invalid'},'murder-examine',{recordId:'medical_brief'})}
  const legacyFind=await run(u,'find',{spot:0});eq(legacyFind.points,0);eq(legacyFind.story.records.length,0);eq((await run(u,'answer',{values:[truth.suspect]})).story.closed,false);
  await err(u,'murder-vote',vote);await err(u,'murder-connect',{conclusionId:'window',recordIds:['medical_brief']});await err(u,'murder-examine',{recordId:'constructor'});await err(u,'murder-examine',{recordId:'__proto__'});
- const must=['window','access-window','presence','alibi','motive'];const chosen={};for(const id of must){const f=c.conclusions.find(x=>x.id===id);chosen[id]=f.alternatives[Math.min(variant,f.alternatives.length-1)];}
+ const must=variant?['window','access-window','presence','alibi','motive']:c.accusation.requiredProof;const chosen={};for(const id of must){const f=c.conclusions.find(x=>x.id===id);chosen[id]=f.alternatives[Math.min(variant,f.alternatives.length-1)];}
  // Both genuine alternative routes solve without any optional alibi chain or all objects.
  const needed=[...new Set(Object.values(chosen).flat())];yes(needed.length<c.records.length);
  for(const id of needed){const e=c.records.find(x=>x.id===id),a=solo?u:e.seat===0?u:v,other=e.seat===0?v:u;await rec(a,id,solo?0:e.seat);
-  if(!solo){const unseen=await get(other);yes(!unseen.story.records.some(x=>x.id===id));yes(!unseen.story.inspections.some(x=>x.id===id));yes(!unseen.story.resources.some(x=>x.id===id));await err(other,'murder-share',{recordId:id});
+  if(!solo){const partner=await get(other);yes(partner.story.records.some(x=>x.id===id&&x.shared));yes(!partner.story.inspections.some(x=>x.id===id));yes(partner.story.resources.some(x=>x.id===id&&x.shared));await err(other,'murder-share',{recordId:id});
    if(id==='office_audit'){await err(u,'murder-connect',{conclusionId:'presence',recordIds:chosen.presence});}
    const shared=await run(a,'murder-share',{recordId:id});yes(shared.story.records.find(x=>x.id===id).shared);const seen=await get(other);yes(seen.story.records.find(x=>x.id===id).shared);eq(seen.story.records.find(x=>x.id===id).text,e.text);eq((await run(a,'murder-share',{recordId:id})).version,shared.version);hidden(seen,1-e.seat,false);}
  }
  await err(u,'murder-connect',{conclusionId:'access-window',recordIds:chosen['access-window']});await err(u,'murder-connect',{conclusionId:'presence',recordIds:chosen.presence});
- await connect(u,'window',chosen.window);
+ if(chosen.window)await connect(u,'window',chosen.window);
  await err(u,'murder-reconstruct',{recordIds:chosen['access-window'],...c.reconstruction,start:'22:01'});await err(u,'murder-reconstruct',{recordIds:chosen['access-window'],...c.reconstruction,badge:'LQ-07'});await err(u,'murder-reconstruct',{recordIds:['access_log'],...c.reconstruction});
  let pre=await get(u);let actual=await run(u,'murder-reconstruct',{recordIds:chosen['access-window'],...c.reconstruction});yes(find(actual,'access-window').formed);eq(find(actual,'access-window').marks,c.reconstruction);eq(find(await get(u),'access-window').marks,c.reconstruction);eq(actual.points,pre.points+10);eq((await run(u,'murder-reconstruct',{recordIds:chosen['access-window'],...c.reconstruction})).version,actual.version);
  await err(u,'murder-connect',{conclusionId:'presence',recordIds:chosen.presence.filter(x=>x!=='office_audit')});
- for(const id of ['presence','alibi','motive'])await connect(u,id,chosen[id]);
- let formed=await get(u);eq(formed.story.conclusions.filter(x=>x.formed).length,5);yes(!formed.story.closed);yes(!formed.story.resolution);
+ for(const id of ['presence','alibi','motive'])if(chosen[id])await connect(u,id,chosen[id]);
+ let formed=await get(u);eq(formed.story.conclusions.filter(x=>x.formed).length,must.length);yes(!formed.story.closed);yes(!formed.story.resolution);
  await err(u,'murder-connect',{conclusionId:'motive',recordIds:[...chosen.motive,chosen.motive[0]]});await err(u,'murder-vote',{...vote,proofIds:['window']});await err(u,'murder-vote',{...vote,suspect:'unknown'});
  const wrong={...vote,suspect:c.suspects.find(x=>x.id!==truth.suspect).id};
  if(!solo){const first=await run(u,'murder-vote',wrong);yes(!first.story.closed);yes(first.story.votes[0]);eq(first.story.ownVote.suspect,wrong.suspect);const other=await get(v);yes(!other.story.ownVote);yes(!other.story.resolution);

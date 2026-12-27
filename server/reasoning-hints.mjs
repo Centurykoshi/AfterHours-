@@ -28,10 +28,8 @@ export function murderReasoningPrompt(room){
  // Only use the caller's projected, acquired records; never examine hidden data.
  if(!acquired.length)return 'Begin with what can be observed directly. Record what you actually see before deciding what it means.';
  if(!room.solo&&acquired.some(x=>!x.shared))return 'Compare your observations with your partner. Share what you recorded before trying to establish a joint inference.';
- if(!formed.has('window'))return 'Separate independently recorded times from estimates. What interval can the observations establish, rather than an exact moment you cannot prove?';
- if(!formed.has('access-window'))return 'Compare the timing relationships in your acquired observations. Do the same events fit inside the interval you established?';
+ if(!formed.has('access-window'))return 'Use independent times to bound the interval. Which pair of crossings fits inside it?';
  if(!formed.has('presence'))return 'An associated object or entry does not necessarily identify the person involved. Is the interpretation independently corroborated?';
- if(!formed.has('alibi'))return 'A statement may be wrong for reasons other than guilt. Which established fact contradicts it, and what is still unproved?';
  if(!formed.has('motive'))return 'Distinguish a genuine disagreement from a reason supported by independent material. Which explanation accounts for the observations?';
  return 'Try to disprove your preferred theory using the strongest established observations. Does a different explanation account for them equally well?';
 }
