@@ -1,3 +1,4 @@
+import {postgresUrl} from '../server/postgres-url.mjs'
 import pg from 'pg'
 import {createHash} from 'node:crypto'
 let pool,ready
@@ -18,7 +19,7 @@ async function voice(request){
  const m=JSON.parse(body)
  if(m?.type!=='call'||!id(m.token)||!id(m.key)||!/^\w{6}$/.test(m.code)||!['join','beat','leave','read','frames'].includes(m.op))return fail()
  if(!process.env.DATABASE_URL)return fail('Voice offline',503)
- pool??=new pg.Pool({connectionString:process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:6000}).on('error',()=>{})
+ pool??=new pg.Pool({connectionString:postgresUrl(process.env.DATABASE_URL),max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:6000}).on('error',()=>{})
  const q=(sql,args)=>pool.query(sql,args)
  const digest=createHash('sha256').update(m.key).digest('hex')
  const auth=await q(`SELECT CASE WHEN state->'keys'->>0=$2 THEN 0 WHEN state->'keys'->>1=$2 THEN 1 END AS seat
