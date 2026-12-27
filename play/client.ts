@@ -194,15 +194,17 @@ function replayHelp(){
  else{try{localStorage.removeItem(guideSeenKey)}catch{};tell('Guide will show in your next new case.');panel.close()}
 }
 function settings(){
- show('settings','<small>After Hours · Preferences</small><h2>Accessibility & help</h2><section class="setting-group"><h3>Interface size</h3><label for="ui-scale">Reading and control text</label><select id="ui-scale"><option value="100">Standard · 100%</option><option value="115">Larger · 115%</option><option value="130">Large · 130%</option></select><p>Game camera and map geometry stay unchanged.</p></section><section class="setting-group"><label class="setting-check"><span><b>High contrast interface</b><small>Stronger panels, text and focus indicators</small></span><input type="checkbox" id="ui-contrast"></label><label class="setting-check"><span><b>Nonverbal captions</b><small>Door, evidence, journal and collision cues; works muted</small></span><input type="checkbox" id="ui-captions"></label></section><section class="setting-group"><h3>Recorded voices · elevenlabs.io</h3><label class="setting-check"><span>Spoken navigation alerts<small>Personal, noncommercial voice recordings</small></span><input type="checkbox" id="spoken-cues"></label></section><section class="setting-group"><h3>First-room guide</h3><p>Step-by-step help follows the actual clue and journal actions. Replay without losing the case.</p><button id="settings-replay">'+(room?'Replay guide':'Show guide next case')+'</button></section><div class="settings-footer"><button id="settings-reset">Restore defaults</button><button id="settings-done" class="hot">Done</button></div><p id="settings-saved" role="status"></p>')
+ show('settings','<small>After Hours · Preferences</small><h2>Accessibility & help</h2><section class="setting-group"><h3>Interface size</h3><label for="ui-scale">Reading and control text</label><select id="ui-scale"><option value="100">Standard · 100%</option><option value="115">Larger · 115%</option><option value="130">Large · 130%</option></select><p>Game camera and map geometry stay unchanged.</p></section><section class="setting-group"><label class="setting-check"><span><b>High contrast interface</b><small>Stronger panels, text and focus indicators</small></span><input type="checkbox" id="ui-contrast"></label><label class="setting-check"><span><b>Nonverbal captions</b><small>Door, evidence, journal and collision cues; works muted</small></span><input type="checkbox" id="ui-captions"></label></section><section class="setting-group"><h3>Recorded voices · elevenlabs.io</h3><label class="setting-check"><span>Speak character dialogue<small>Use recorded lines and device voices for other conversations.</small></span><input type="checkbox" id="auto-dialogue"></label><label class="setting-check"><span>Spoken navigation alerts<small>Personal, noncommercial voice recordings</small></span><input type="checkbox" id="spoken-cues"></label></section><section class="setting-group"><h3>First-room guide</h3><p>Step-by-step help follows the actual clue and journal actions. Replay without losing the case.</p><button id="settings-replay">'+(room?'Replay guide':'Show guide next case')+'</button></section><div class="settings-footer"><button id="settings-reset">Restore defaults</button><button id="settings-done" class="hot">Done</button></div><p id="settings-saved" role="status"></p>')
+ $('auto-dialogue').onchange=()=>{localStorage['quay.autoDialogue']=$('auto-dialogue').checked?'yes':'no';stopRecording();stopReading()}
  $('spoken-cues').onchange=()=>{localStorage['quay.spokenCues']=$('spoken-cues').checked?'yes':'no';stopRecording()}
  const controls=()=>{
+ $('auto-dialogue').checked=localStorage['quay.autoDialogue']!=='no'
  $('spoken-cues').checked=localStorage['quay.spokenCues']!=='no'
  $('ui-scale').value=String(accessPrefs.scale);$('ui-contrast').checked=accessPrefs.contrast;$('ui-captions').checked=accessPrefs.captions
  }
  const changed=()=>{setAccessPrefs({scale:Number($('ui-scale').value),contrast:$('ui-contrast').checked,captions:$('ui-captions').checked});$('settings-saved').textContent='Preferences updated.'}
  controls();$('ui-scale').onchange=changed;$('ui-contrast').onchange=changed;$('ui-captions').onchange=changed
- $('settings-reset').onclick=()=>{localStorage['quay.spokenCues']='yes';setAccessPrefs(defaultAccess);controls();$('settings-saved').textContent='Default preferences restored.'}
+ $('settings-reset').onclick=()=>{localStorage['quay.autoDialogue']='yes';localStorage['quay.spokenCues']='yes';setAccessPrefs(defaultAccess);controls();$('settings-saved').textContent='Default preferences restored.'}
  $('settings-replay').onclick=replayHelp;$('settings-done').onclick=()=>panel.close()
 }
 function tell(text){
@@ -229,26 +231,30 @@ panel.onclick=e=>{if(e.target===panel&&e.clientX<panel.getBoundingClientRect().l
 // Every authored case is available independently. Solved markers are history, not admission.
 const unlocked=i=>Number.isInteger(i)&&i>=0&&i<$('cases').length
 let draft=[],draftAct=-1,extra=0
-function listenButton(parent,label,text){
+function listenButton(parent,label,text,speaker='',automatic=false){
  if(!window.speechSynthesis)return
  const b=document.createElement('button')
- b.textContent=label
+ b.textContent=label;b.className='listen-line'
  b.onclick=()=>{
   if(b.textContent==='Stop reading'){stopReading();return}
   if(localStorage.sound==='off'){b.textContent='Enable audio first';return}
   stopRecording()
-  if(!readAloud(text,()=>{b.textContent=label})){b.textContent='English device voice unavailable';return}
+  if(!readAloud(text,()=>{b.textContent=label},speaker)){b.textContent='English device voice unavailable';return}
   b.textContent='Stop reading'
  }
  parent.append(b)
+ if(automatic&&localStorage['quay.autoDialogue']!=='no'&&localStorage.sound!=='off')b.click()
 }
-function speech(name,line,opts=[]){
+function talk(name,line,opts=[]){speech(name,line,opts,true)}
+function speech(name,line,opts=[],person=false){
  // Keep the real game visible behind a lower conversation card. Only the
  // existing line-break separators are interpreted; case/NPC text stays text.
  show('speech','<header class="conversation-head"><span>Conversation</span><h2 class="speaker"></h2></header><p class="dialogue-line"></p><section id="responses" aria-label="Responses"></section>')
  $('page').querySelector('.speaker').textContent=name
  $('page').querySelector('.dialogue-line').textContent=String(line??'').replace(/<br\s*\/?\s*>/gi,'\n')
- if(!recordedLine($('page').querySelector('.conversation-head'),line))listenButton($('page').querySelector('.conversation-head'),'Listen',$('page').querySelector('.dialogue-line').textContent)
+ const head=$('page').querySelector('.conversation-head'),words=$('page').querySelector('.dialogue-line').textContent
+ const fallback=()=>{head.querySelector('.listen-line')?.remove();listenButton(head,'Listen',words,person?name:'',person)}
+ if(!recordedLine(head,words,person,fallback))fallback()
  for(const [label,fn] of (opts.length?opts:[['Continue',()=>panel.close()]])){
  const b=document.createElement('button');b.textContent=label;b.onclick=fn;$('responses').append(b)
  }
@@ -263,16 +269,16 @@ function witness(r){
  sessionStorage[key]=JSON.stringify(seen)
  const text=entry?entry[1]:'The brass bell has vanished from the boat house. Talk to the residents at Lotus Pond, West End and North End. The Map can take you there.'
  const opts=[]
- if(sessionStorage[key+'win'])return speech(r.name,'You got our bell back. It rings every morning at six now.')
+ if(sessionStorage[key+'win'])return talk(r.name,'You got our bell back. It rings every morning at six now.')
  if(seen.length===3){
  for(const name of ['Tara','Jo','Ravi'])opts.push([name,()=>{
- if(name!=='Ravi')return speech(r.name,name==='Jo'?'Jo drove a blue car. The vehicle was red.':'Tara was at North End the whole time.',[['Reconsider',()=>witness(r)]])
+ if(name!=='Ravi')return talk(r.name,name==='Jo'?'Jo drove a blue car. The vehicle was red.':'Tara was at North End the whole time.',[['Reconsider',()=>witness(r)]])
  extra+=75;sessionStorage['bonus'+room.code]=extra;points();sessionStorage[key+'win']='yes';fx('solve')
  speech('The missing bell · +75 pts','Ravi opens his van. There’s the bell, wrapped in a towel. “I only wanted one morning to sleep in.”')
  }])
  }else opts.push(['Open map',map])
  opts.push(['Compare statements',()=>speech('The missing bell · '+seen.length+'/3',seen.map(k=>districts[k].join(' — ')).join('<br><br>')||text,[['Back',()=>witness(r)]] )])
- speech(r.name+' · The missing bell · '+seen.length+'/3',text+(seen.length===3?' Who took the bell?':'<br>Still to visit — '+Object.keys(districts).filter(k=>!seen.includes(+k)).map(k=>districts[k][0]).join(', ')),opts)
+ talk(r.name+' · The missing bell · '+seen.length+'/3',text+(seen.length===3?' Who took the bell?':'<br>Still to visit — '+Object.keys(districts).filter(k=>!seen.includes(+k)).map(k=>districts[k][0]).join(', ')),opts)
 }
 
 // Authored statements live on the server. Only the seat's actual acquired
@@ -304,8 +310,8 @@ function showInterview(t){
  const v=venues.find(v=>v.id===t.venue)
  if(!v)return
  const title=t.host+' · '+t.title
- if(t.challenged)return speech(title,t.correction,[['Review journal',journal],['Back to host',()=>visit('host',v)]])
- speech(title,t.claim+'<br><br>'+t.followup,[
+ if(t.challenged)return talk(title,t.correction,[['Review journal',journal],['Back to host',()=>visit('host',v)]])
+ talk(title,t.claim+'<br><br>'+t.followup,[
   ['Present evidence',()=>showInterviewEvidence(t.id)],['Review journal',journal],['Back to host',()=>visit('host',v)]])
 }
 function showInterviewEvidence(id){
@@ -318,7 +324,7 @@ function showInterviewEvidence(id){
   if(updated?.challenged){fx('find');showInterview(updated)}
   // On a mismatched record the normal server error remains on screen.
  }])
- speech(t.host+' · Cross-check the statement',t.claim+'<br><br>'+(options.length?'Which acquired record directly corrects this statement?':'Find and file evidence first, then return to the witness.'),options.concat([['Back to interview',()=>showInterview(t)],['Review journal',journal]]))
+ talk(t.host+' · Cross-check the statement',t.claim+'<br><br>'+(options.length?'Which acquired record directly corrects this statement?':'Find and file evidence first, then return to the witness.'),options.concat([['Back to interview',()=>showInterview(t)],['Review journal',journal]]))
 }
 
 function interact(kind,r){
@@ -340,13 +346,13 @@ function interact(kind,r){
  if(kind==='pet'){
  const cat=r.kind==='cat'
  fx(r.kind)
- speech(r.name+' · '+r.kind,cat?'The cat blinks slowly and nudges your hand.':'A wagging tail. A muddy paw. A clear invitation.',[['Pet '+r.name,()=>{fx(r.kind);prize();speech(r.name,cat?'A warm purr. '+r.name+' rolls onto the pavement.':'You scratch behind both ears. '+r.name+' leans against your knee.')}],['Follow tracks',()=>speech(r.name,'Look closely at the area and check anything out of place. The tracks are not a verified clue.')]]);return
+ speech(r.name+' · '+r.kind,cat?'The cat blinks slowly and nudges your hand.':'A wagging tail. A muddy paw. A clear invitation.',[['Pet '+r.name,()=>{fx(r.kind);prize();speech(r.name,cat?'A warm purr. '+r.name+' rolls onto the pavement.':'You scratch behind both ears. '+r.name+' leans against your knee.')}],['Follow tracks',()=>talk(r.name,'Look closely at the area and check anything out of place. The tracks are not a verified clue.')]]);return
  }
  fx('talk')
  const greetings=['I was opening the shop when I saw the lights. You’re the detective, right?','Keep off the grass by the pond. I lost a shoe in there last week.','You just missed the last bus. Lucky you brought wheels.','The lamps come on at dusk. You can see the street reflected in the water.','I know that look. You’re working on '+room.title+', aren’t you?','I heard the radio host asking about you. Have you got a minute?']
- speech(r.name,greetings[r.k%6],[['Ask for a lead',()=>{
- prize();speech(r.name,tip?'I wasn’t a direct witness. Look for independent records and compare their details before drawing a conclusion.':'You’ve gathered your marked evidence. Compare the records before making a theory.',[['Present theory',deduce],['My journal',journal]])
- }],...((a.interviews||[]).some(t=>t.active&&!t.challenged)?[['Witness leads',interviewLeads]]:[]),['The missing bell',()=>witness(r)],['Ask about town',()=>speech(r.name,['Your house is a block south of the crossroads. Blue roof with flower pots.','Your red car has two little lights on the roof. The others belong to neighbours.','Open the map and pick a place to travel there.','The radio host keeps asking about a bicycle. Try pressing R.'][r.k%4])],['Present theory',deduce]])
+ talk(r.name,greetings[r.k%6],[['Ask for a lead',()=>{
+ prize();talk(r.name,tip?'I wasn’t a direct witness. Look for independent records and compare their details before drawing a conclusion.':'You’ve gathered your marked evidence. Compare the records before making a theory.',[['Present theory',deduce],['My journal',journal]])
+ }],...((a.interviews||[]).some(t=>t.active&&!t.challenged)?[['Witness leads',interviewLeads]]:[]),['The missing bell',()=>witness(r)],['Ask about town',()=>talk(r.name,['Your house is a block south of the crossroads. Blue roof with flower pots.','Your red car has two little lights on the roof. The others belong to neighbours.','Open the map and pick a place to travel there.','The radio host keeps asking about a bicycle. Try pressing R.'][r.k%4])],['Present theory',deduce]])
 }
 function result(){
  const a=current(),done=room.pages.length===4
@@ -914,11 +920,11 @@ const collected=id=>localStorage['quay.find.'+id]==='1'
 function visit(kind,r){
  const v=r.v||r
  if(kind==='host'){
- const options=[['Browse collection',()=>{tab=3;query=v.name;journal()}],['Ask for a lead',()=>{const clue=current().spots.find(s=>!s.found);speech(v.host,clue?'I did not see the whole incident. Search the known case locations, then compare independent accounts.':'You’ve searched your locations. Ready to compare notes?',[['Deduce',deduce]])}]]
+ const options=[['Browse collection',()=>{tab=3;query=v.name;journal()}],['Ask for a lead',()=>{const clue=current().spots.find(s=>!s.found);talk(v.host,clue?'I did not see the whole incident. Search the known case locations, then compare independent accounts.':'You’ve searched your locations. Ready to compare notes?',[['Deduce',deduce]])}]]
  for(const t of (current().interviews||[]).filter(t=>t.active&&t.venue===v.id))options.unshift([t.challenged?'Review · '+t.title:(t.heard?'Continue interview · ':'Interview · ')+t.title,()=>openInterview(t.id)])
- if(v.id===6)options.unshift(['Repair windshield',()=>{repair();fx('repair');speech(v.host,'New windshield fitted. You’re good to go.')}])
+ if(v.id===6)options.unshift(['Repair windshield',()=>{repair();fx('repair');talk(v.host,'New windshield fitted. You’re good to go.')}])
  if(v.id===8)options.unshift(['Play broadcast',()=>tune()])
- speech(v.host+' · '+v.name,v.story,options);return
+ talk(v.host+' · '+v.name,v.story,options);return
  }
  const items=catalog.filter(c=>c.v===v&&c.k===r.k)
  speech(v.name+' · '+v.stations[r.k],'Select a find to record it in your journal. '+items.filter(c=>collected(c.id)).length+' of '+items.length+' recorded.',items.map(c=>[(collected(c.id)?'✓ ':'+ ')+c.name,()=>{
@@ -1086,7 +1092,7 @@ function openStoryInspection(origin,payload,id){
  if(isWitness){
   const head=$('page').querySelector('.conversation-head')
   head.querySelector('button')?.remove()
-  voiceButton(head,'m1_testimony_'+e.id,'Listen to witness')
+  voiceButton(head,'m1_testimony_'+e.id,'Listen to witness',true,()=>{head.querySelector('.listen-line')?.remove();listenButton(head,'Listen',e.text,e.title,true)})
  }
  let flipped=false,zoom=1,tilt=0,seen=isWitness||review,drag=null
  const controls=$('responses')

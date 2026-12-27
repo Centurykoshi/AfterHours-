@@ -228,15 +228,23 @@ export function stopReading(){
  window.speechSynthesis.cancel()
  old.done()
 }
-export function readAloud(text,done){
+export function readAloud(text,done,speaker=''){
  stopReading()
  if(!enabled||document.hidden||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return false
- const voice=window.speechSynthesis.getVoices().find(v=>v.localService&&/^en(-|_)/i.test(v.lang))
- if(!voice)return false
+ const available=window.speechSynthesis.getVoices()
+ const voices=available.filter(v=>v.localService&&/^en(?:[-_]|$)/i.test(v.lang)).sort((a,b)=>a.name.localeCompare(b.name))
+ if(available.length&&!voices.length)return false
+ let seed=0
+ for(const c of speaker.split(' · ')[0])seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0
+ const voice=voices.length?voices[seed%voices.length]:null
  const line=new window.SpeechSynthesisUtterance(text)
- line.voice=voice;line.lang=voice.lang;line.rate=.96;line.volume=.85
+ if(voice)line.voice=voice
+ line.lang=voice?.lang||'en-US'
+ line.rate=speaker ? .91+(seed%9)*.014 : .96
+ line.pitch=speaker ? .9+((seed>>>3)%11)*.02 : 1
+ line.volume=.85
  reading={line,done}
  line.onend=line.onerror=()=>{if(reading?.line===line){reading=null;done()}}
- window.speechSynthesis.speak(line)
+ try{window.speechSynthesis.speak(line)}catch{reading=null;return false}
  return true
 }
