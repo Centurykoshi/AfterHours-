@@ -1,7 +1,7 @@
 import {pipeline,shadeSoftware} from './lighting.js'
 import * as T from 'three'
 export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.OrthographicCamera){
- const settings={mode:'balanced',ao:.94,sss:1,compare:false,failed:false}
+ const settings={mode:'off',ao:.94,sss:1,compare:false,failed:false}
  try{
  const prefs=JSON.parse(localStorage.getItem('quay.graphics')||'{}')
  if(['high','off','balanced'].includes(prefs.mode))settings.mode=prefs.mode
