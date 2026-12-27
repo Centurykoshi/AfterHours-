@@ -26,7 +26,7 @@ function play(id,button=null,automatic=false,fallback=null){
  const entry=current={clip,button,label:button?.dataset.label}
  document.documentElement.setAttribute('data-recording','on')
  if(button)button.textContent='Stop voice'
- clip.volume=.92
+ clip.volume=document.documentElement.dataset?.ducked==='yes'?.22:.92
  const finish=()=>{if(current===entry)stopRecording()}
  const fail=error=>{
   if(current!==entry)return
@@ -63,3 +63,5 @@ export function announce(text){
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRecording()})
 document.getElementById('sound').addEventListener('click',stopRecording)
 window.addEventListener('pagehide',stopRecording)
+
+document.addEventListener('quay:duck',e=>{if(current)current.clip.volume=e.detail?.22:.92})

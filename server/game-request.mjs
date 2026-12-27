@@ -8,7 +8,7 @@ const int=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
 const str=(x,n)=>typeof x==='string'&&x.length>=1&&x.length<=n;
 const stringList=(x,n,len=64)=>Array.isArray(x)&&x.length>=1&&x.length<=n&&x.every(v=>str(v,len));
 const uniqueIds=(x,n)=>stringList(x,n)&&x.every(id)&&new Set(x).size===x.length;
-const fields={'switch-case':['id'],menu:[],create:['id','avatar','solo','createClaim'],join:['joinClaim'],sync:[],walk:['pos','moveSeq'],'vehicle-enter':['vehicle','pos','moveSeq'],'vehicle-exit':['vehicle','pos','park','moveSeq'],find:['spot'],interview:['topic'],challenge:['topic','evidence'],hint:['count'],answer:['values'],next:[],note:['text','noteId'],'murder-examine':['recordId','area','marker','person'],'murder-record':['recordId','detail'],'murder-share':['recordId'],'murder-connect':['conclusionId','recordIds'],'murder-reconstruct':['recordIds','start','end','entry','exit','badge'],'murder-hint':[],'murder-vote':['suspect','motive','falseAlibi','proofIds']};
+const fields={board:['items','present'],field:['recordId','step','marks','photo'],'switch-case':['id'],menu:[],create:['id','avatar','solo','createClaim'],join:['joinClaim'],sync:[],walk:['pos','moveSeq'],'vehicle-enter':['vehicle','pos','moveSeq'],'vehicle-exit':['vehicle','pos','park','moveSeq'],find:['spot'],interview:['topic'],challenge:['topic','evidence'],hint:['count'],answer:['values'],next:[],note:['text','noteId'],'murder-examine':['recordId','area','marker','person'],'murder-record':['recordId','detail'],'murder-share':['recordId'],'murder-connect':['conclusionId','recordIds'],'murder-reconstruct':['recordIds','start','end','entry','exit','badge'],'murder-hint':[],'murder-vote':['suspect','motive','falseAlibi','proofIds']};
 const base=new Set(['type','caseEpoch','index','code','key','version']);
 const bad=error=>({ok:false,error});
 export function validateGameAction(input){
@@ -34,6 +34,13 @@ export function validateGameAction(input){
  }else if(typeof m.key!=='string'||!credentialPattern.test(m.key))return bad('A valid seat credential is required.');
  if(!['join','sync'].includes(t)&&!int(m.index,0,3))return bad('Choose an active case position.');
  switch(t){
+  case 'board':
+   if(!uniqueIds(m.items,2)||typeof m.present!=='boolean')return bad('Invalid board change.')
+   break;
+  case 'field':
+   if(!id(m.recordId)||!int(m.step,0,2)||!Array.isArray(m.marks)||m.marks.length>7||!m.marks.every(n=>int(n,0,6))||
+    m.photo!==undefined&&(!str(m.photo,6200)||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(m.photo)))return bad('Invalid field observation.')
+   break;
   case 'switch-case':if(!int(m.id,0,12))return bad('Invalid case.');break;
   case 'walk':case 'vehicle-enter':case 'vehicle-exit':
    if(!int(m.moveSeq,0,2147483646)||!Array.isArray(m.pos)||![4,5].includes(m.pos.length)||!m.pos.every(x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<240)||!int(m.pos[0],-1,13)||(m.pos.length===5&&!int(m.pos[4],0,3)))return bad('Invalid movement update.');

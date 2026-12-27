@@ -42,3 +42,27 @@ export function saveField(r){
  const book=fieldBook(r)
  try{localStorage.setItem(fieldKey(r),JSON.stringify(book));return true}catch{return false}
 }
+
+// Only authored observation indices travel over the network. No freeform
+// journal text, full-size screenshots, scratchpads or answer keys are sent.
+export function observations(id){
+ const p=profile(id)
+ return [p.reverse,'Raking light shows a second impression. '+p.reverse,'UV marking · '+p.ink,'Fine print · '+p.micro,
+ 'Partial loop on the clasp. No reference print establishes identity.','Pale outline width · approximately 24 cm','Document width · approximately 24 cm']
+}
+export function mergeDesk(room){
+ const book=fieldBook(room)
+ for(const [id,remote] of Object.entries(room.field||{}) as any){
+  if(!Object.hasOwn(exhibits,id))continue
+  const entry=book[id]??={step:0,notes:[]}
+  entry.step=Math.max(entry.step,remote.step)
+  const lines=observations(id)
+  for(const n of remote.marks)if(lines[n]&&!entry.notes.includes(lines[n]))entry.notes.push(lines[n])
+  entry.sharedPhoto=remote.photo
+ }
+ return book
+}
+export function fieldDelta(room,id,photo){
+ const entry=fieldBook(room)[id],lines=observations(id)
+ return {recordId:id,step:entry.step,marks:entry.notes.map(t=>lines.indexOf(t)).filter(n=>n>=0),...(photo?{photo}:{})}
+}

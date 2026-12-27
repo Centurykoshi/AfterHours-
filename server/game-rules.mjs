@@ -134,11 +134,11 @@ function spots(r,i,j){
 }
 function topics(r,j){return interviews[r.id]?.[j]??[]}
 function topicStatus(r,j,id){return r.interviews?.[j]?.[id]??null}
-function accessible(r,i,t){return r.solo||t.seat===i}
+function accessible(r,i,t){return !!t}
 function foundEvidence(r,i,j){
  const act=catalog[r.id].acts[j],found=[]
  act.clues.forEach((lines,seat)=>{
-  if(!r.solo&&seat!==i)return
+
   const n=Math.min(6,lines.length)
   lines.forEach((label,ix)=>{
    const spot=clueSpot(j,seat,ix%n)
@@ -156,8 +156,7 @@ function interviewView(r,i,j){
    ...(challenged?{correction:t.correction}:{}),
    ...(heard&&!challenged&&active?{evidenceOptions:foundEvidence(r,i,j)}:{evidenceOptions:[]})}
  })
- // Only the status of a partner's successful cross-check is shared. Their
- // claim, correction and target remain private.
+ // Preserve the old response shape for saved clients.
  const corroborated=available.filter(t=>topicStatus(r,j,t.id)?.challenged&& !accessible(r,i,t)).map(t=>{const at=topicStatus(r,j,t.id)?.challengedAt;return {id:t.id,title:t.title,venue:t.venue,seat:t.seat,...(validTime(at)?{challengedAt:at}:{})}})
  return {interviews:visible,corroborated}
 }
@@ -179,7 +178,7 @@ function choices(b,a,j){
  return a.answers.map((xs,k)=>({count:xs.length,options:[...new Set([...xs,...(j===3&&extras[books.indexOf(b)]?extras[books.indexOf(b)][k]:xs.every(x=>b.cast.includes(x))?b.cast:[])])].sort()}))
 }
 function view(r,i,version){
- return {...caseView(r,i,version),originalCase:r.originalCase??r.id,caseEpoch:r.caseEpoch||0,pausedCases:Object.keys(r.savedCases||{}).map(Number)}
+ return {...caseView(r,i,version),...(!r.solo?{role:'Detective',board:r.boards?.[r.index]||{links:[],pins:[]},field:r.field||{}}:{}),originalCase:r.originalCase??r.id,caseEpoch:r.caseEpoch||0,pausedCases:Object.keys(r.savedCases||{}).map(Number)}
 }
 function caseView(r,i,version){
  if(r.caseMode===MURDER_MODE)return murderView(r,i,version)

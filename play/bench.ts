@@ -2,7 +2,7 @@ import * as T from 'three'
 import {profile,tools,cm,fieldBook,saveField} from './field.js'
 import {fx} from './audio.js'
 
-export function bench(host,room,id,read){
+export function bench(host,room,id,read,share){
  const p=profile(id),book=fieldBook(room)
  const data=book[id]??={step:0,notes:[]}
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -42,7 +42,7 @@ export function bench(host,room,id,read){
  const disk=(ctx,x,y,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
  const say=t=>status.textContent=t
  function remember(line){
-  if(!data.notes.includes(line)){data.notes.push(line);fx('pencil');saveField(room)}
+  if(!data.notes.includes(line)){data.notes.push(line);fx('pencil');saveField(room);share?.()}
   say(line)
  }
  function compose(){
@@ -171,7 +171,7 @@ export function bench(host,room,id,read){
    flipped=!flipped;fx('paper')
    if(flipped)remember(p.reverse);else say('Front of the document.')
   }else{
-   data.step++;fx(p.drawer?'rock':'paper');saveField(room)
+   data.step++;fx(p.drawer?'rock':'paper');saveField(room);share?.()
    say(ready()?'Source exposed. Read it now or examine the surface.':'An empty rectangle and a notch. What sits beneath the lining?')
   }
   cameraArmed=false;frame.rotation.set(0,0,0);mode=0;point=null;buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(!i)))
@@ -197,6 +197,13 @@ export function bench(host,room,id,read){
   const shot=sheet(560,Math.round(560*canvas.height/canvas.width))
   shot.getContext('2d').drawImage(canvas,0,0,shot.width,shot.height)
   data.photo=shot.toDataURL('image/jpeg',.77)
+  if(!room.solo){
+   const small=sheet(200,Math.min(220,Math.round(200*shot.height/shot.width)))
+   small.getContext('2d').drawImage(shot,0,0,small.width,small.height)
+   const thumb=small.toDataURL('image/jpeg',.51)
+   if(thumb.length<=6200)share?.(thumb)
+   else say('Photograph too detailed to share.')
+  }
   fx('stamp')
   say(saveField(room)?'Photo saved in Journal → Evidence on this device.':'Storage full. Photo kept for this session.')
   canvas.animate?.([{opacity:.4},{opacity:1}],{duration:150})
@@ -245,7 +252,12 @@ export function bench(host,room,id,read){
  canvas.onpointercancel=canvas.onlostpointercapture=()=>{pressed=false}
  canvas.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(cameraArmed)photo();else move()}}
  say(ready()?'Review the source or use a tool.':p.instructions)
- update();fit()
+ host.refresh=()=>{
+  if(disposed)return
+  if(data.notes.some(n=>n.startsWith('Partial loop')))brush=13
+  update()
+ }
+ host.refresh();fit()
  return ()=>{
   disposed=true;cancelAnimationFrame(anim);observer.disconnect()
   scene.traverse(o=>{if(o.material)o.material.dispose()})

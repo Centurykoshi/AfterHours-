@@ -46,3 +46,11 @@ self.addEventListener('fetch',e=>{
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!FILES.includes(u.pathname))return;e.respondWith(caches.open(CACHE).then(async c=>{return await c.match(u.pathname)||fetch(e.request)}))});
 `)
 console.log('After Hours built',files.length+1,'assets',version)
+
+// Run isolated PostgreSQL-compatible regression tests on Vercel previews only.
+if(process.env.VERCEL_ENV==='preview'){
+ const {execFileSync}=await import('node:child_process')
+ for(const name of ['check-desk','check-field','check-game-postgres','check-game-murder']){
+  execFileSync(process.execPath,['tests/'+name+'.mjs'],{stdio:'inherit'})
+ }
+}

@@ -1,3 +1,4 @@
+import {changeDesk} from './desk.mjs'
 import {caseMenu,changeCase} from './case-library.mjs'
 import {isRoomTextType,validateRoomTextAction,applyRoomText,roomTextView} from './room-comms.mjs';
 import {withMurderReasoningHint} from './reasoning-hints.mjs';
@@ -78,7 +79,7 @@ async function processAction(input){
   else if(i<0)return fail('Seats reserved. Check your room code.')
   else if(isRoomTextType(m.type)){commsResult=applyRoomText(r,i,m,now);if(commsResult.error)return fail(commsResult.error);if(!commsResult.changed)return roomTextView(r,i,m,now,commsResult)}
   else if(m.type==='switch-case'){
-   if(i!==0)return fail('Only the host can change the investigation.')
+
    if(!Number.isInteger(m.id)||!catalog[m.id]||m.caseEpoch!==(r.caseEpoch||0)||m.id===r.id)return fail('Choose another case from the current room.')
    changeCase(r,m.id,murderInitial)
   }else if(!['join','sync','walk','vehicle-enter','vehicle-exit'].includes(m.type)&&(m.caseEpoch??0)!==(r.caseEpoch||0))return fail('Case changed. Reopen the case file.')
@@ -109,6 +110,17 @@ async function processAction(input){
    r.notes.push((i?'B':'A')+' · '+text);r.notes=r.notes.slice(-60)
   }else if(m.type==='sync'&&m.version===v)return {type:'same'}
   else if(m.type==='join'||m.index!==r.index||m.type==='sync')return render(r,i,v,credential)
+  else if(m.type==='field'||m.type==='board'){
+   const sources=new Map()
+   if(m.type==='field'){
+    if(r.caseMode===MURDER_MODE)for(const e of murderCase.records)if(!e.person&&Number.isInteger(e.marker))sources.set(e.id,e.id==='blue_file_label'?2:1)
+   }else if(r.caseMode===MURDER_MODE){
+    for(const key of Object.keys(r.storyState.records))sources.set(key,true)
+   }else for(const s of spots(r,i,r.index))if(s.found)sources.set(String(s.id),true)
+   const result=changeDesk(r,m,sources)
+   if(result.error)return fail(result.error)
+   if(!result.changed)return render(r,i,v,credential)
+  }
   else if(m.type==='murder-hint'){if(r.caseMode!==MURDER_MODE)return fail('This reasoning prompt belongs to an investigation.');return withMurderReasoningHint(render(r,i,v,credential))}
   else if(['walk','vehicle-enter','vehicle-exit'].includes(m.type)){
    const result=applyVehicleAction(r,i,m,now)

@@ -66,7 +66,7 @@ const categories=['Heist & logic','Heist & logic','Heist & logic','Object orderi
 function caseMenu(catalog){
  return {type:'menu',cases:catalog.map(({title,hook,category},id)=>({id,title,hook,category:category||categories[id],...(id===9?{mode:'murder',featured:true}:{})}))}
 }
-const progressFields=['index','solved','points','hints','ready','notes','found','foundMeta','interviews','noteReceipts','caseMode','storyState']
+const progressFields=['index','solved','points','hints','ready','notes','found','foundMeta','boards','field','interviews','noteReceipts','caseMode','storyState']
 function changeCase(r,id,murderInitial){
  r.originalCase??=r.id
  const saved=r.savedCases??={}

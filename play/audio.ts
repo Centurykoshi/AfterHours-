@@ -60,7 +60,7 @@ function stationery(kind){
  stroke(0,.18,780,3900,.17);stroke(.066,.22,3800,670,.12)
 }
 
-let last=0
+let stepBuffer,last=0
 function emitCue(kind:string){try{document.dispatchEvent(new CustomEvent('quay:cue',{detail:kind}))}catch{}}
 export function fx(kind:string,indoors=false,running=false){
  if(!['step','door','find','solve','paper','stamp','pencil'].includes(kind))return effect(kind)
@@ -76,8 +76,9 @@ export function fx(kind:string,indoors=false,running=false){
  const t=context.currentTime,foot=kind==='step'
  if(foot&&t-last<(running?.205:.31))return
  if(foot){last=t;if(indoors)sweep(250,104,.091,.052);else sweep(2700,900,.095,.055,.02,true)}
- const dur=foot?.115:.25,buf=context.createBuffer(1,Math.floor(context.sampleRate*dur),context.sampleRate),data=buf.getChannelData(0)
- for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(foot?.5:.065)*Math.pow(1-i/data.length,2)
+ const dur=foot?.115:.25,buf=stepBuffer||context.createBuffer(1,Math.floor(context.sampleRate*dur),context.sampleRate),data=buf.getChannelData(0)
+ if(!stepBuffer)for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(foot?.5:.065)*Math.pow(1-i/data.length,2)
+ stepBuffer=buf
  const s=context.createBufferSource(),f=context.createBiquadFilter()
  s.buffer=buf;f.type=foot?'lowpass':'bandpass';f.frequency.value=foot?380+Math.random()*120:2600
  f.frequency.exponentialRampToValueAtTime(foot?95:710,t+dur);s.connect(f).connect(mix);s.start()
@@ -154,21 +155,103 @@ function bed(name,volume){
   state.volume=volume;state.gain?.setTargetAtTime(volume,context.currentTime,.36)
  }
 }
-export function surroundings(outside,night,water,traffic){
+// Listener faces along the fixed isometric camera axis. Limit moving emitters
+// to one nearby pedestrian, the partner and the closest vehicle.
+let nextCar=0,nextStep=0,nextWeather=0,nextRoom=0,lastArea=-99
+let nextChat=0,chatTurn=null,chatLocation=-1
+const panFor=(x,z)=>Math.min(1,Math.max(-1,(x*.976-z*.22)/Math.max(2,Math.hypot(x,z))))
+function stage(area,hour,car,walker,person){
+ const now=context.currentTime
+ if(area!==lastArea){lastArea=area;nextRoom=now;chatTurn=null}
+ if(area>=0&&now>=nextRoom){
+  const projector=area===4||area===0,workshop=area===6
+  if(projector){
+   sweep(96,94,3.6,.009,0,false,-.55)
+   for(let i=0;i<12;i++)sweep(1600,440,.042,.038,.081*i,true,-.55)
+  }else if(workshop){
+   sweep(340,205,1,.032,0,false,.56);sweep(1080,380,.67,.09,.06,true,.56)
+  }else if(area===3||area===5){
+   sweep(1200,630,.065,.052,0,true,.55);sweep(940,530,.05,.042,1,true,.55)
+  }else{
+   sweep(140+area*12,104,3.2,.036,0,true,.45)
+   sweep(610,210,.42,.044,.24,true,-.38)
+  }
+  nextRoom=now+(projector?3.3:workshop?7:2)
+ }
+ if(now>=nextWeather){
+  nextWeather=now+2.3
+  const wet=hour>=16&&hour<18
+  const gain=area<0?1:.21
+  if(wet){
+   sweep(4900,3400,3.8,.085*gain,0,true,-.4)
+   for(let j=0;j<9;j++)sweep(2900+j*90,790,.065,.078*gain,Math.random()*2.3,true,Math.random()*2-1)
+   if(Math.random()<.14){sweep(111,40,3,.36*gain,0,true,.6);emitCue('thunder')}
+  }else if(area<0)sweep(325,110,4,.093,0,true,Math.sin(now*.17))
+ }
+ if(car&&now>=nextCar){
+  nextCar=now+2.8
+  const pan=panFor(car.x,car.z),v=Math.max(0,1-car.d/33)
+  sweep(450,142,2.2,.19*v,0,true,pan)
+  sweep(105,64,1.7,.045*v,.16,false,pan)
+ }
+ if(walker&&now>=nextStep){
+  nextStep=now+.36
+  const pan=panFor(walker.x,walker.z)
+  sweep(area<0?1200:520,125,.13,.29*(1-walker.d/10),0,true,pan)
+  sweep(152,78,.11,.055*(1-walker.d/10),0,false,pan)
+ }
+ if(area>=0||!person||voiceActive()||reading||document.documentElement.dataset.recording==='on'){
+  chatTurn=null;return
+ }
+ if(now<nextChat)return
+ if(chatTurn&&person.k===chatTurn.k){
+  overhear(chatTurn.friend,chatTurn.lines[1],person.d)
+  chatTurn=null;nextChat=now+27
+ }else if(chatLocation!==person.k){
+  const exchanges=[
+   ['Is the last ferry still running?','Only if the fog lifts.'],
+   ['You left the porch light on again.','I know. He still has a key.'],
+   ['Two tickets for the late show?','One. I just like the empty seat.'],
+   ['That dog followed me home.','He does that to everyone with a newspaper.']
+  ]
+  chatLocation=person.k;chatTurn={...person,lines:exchanges[person.k%4]}
+  overhear(person.name,chatTurn.lines[0],person.d)
+  nextChat=now+3.8
+ }else chatTurn=null
+}
+
+function overhear(name,line,distance){
+ if(localStorage['quay.autoDialogue']==='no')return
+ const title=document.getElementById('overheard')
+ if(!title)return
+ title.textContent=name+'   ·   '+line
+ title.hidden=false
+ clearTimeout(subtitleTimeout);subtitleTimeout=setTimeout(()=>{title.hidden=true},3500)
+ readAloud(line,()=>{},name,.68*(1-distance/10))
+}
+let subtitleTimeout
+
+export function surroundings(outside,night,water,traffic,space=null){
  if(!ready()||context.currentTime<sceneAt)return
  sceneAt=context.currentTime+.18
- const mic=document.getElementById('mic')?.dataset?.state
- const call=document.documentElement?.dataset?.recording==='on'||!!reading||mic==='live'||mic==='muted'
- mix.gain.setTargetAtTime(call?.46:station.paused?1:.55,context.currentTime,.1)
+ const speech=voiceActive()
+ if(space)stage(space.area,space.hour,space.car,space.walker,space.person)
+ const voice=document.documentElement?.dataset
+ if(voice&&voice.ducked!==(speech?'yes':'no')){
+  voice.ducked=speech?'yes':'no'
+  document.dispatchEvent(new CustomEvent('quay:duck',{detail:speech}))
+ }
+ const call=document.documentElement?.dataset?.recording==='on'||!!reading||speech
+ mix.gain.setTargetAtTime(speech?.22:call?.46:station.paused?1:.55,context.currentTime,.1)
  track.volume=(station.paused?.21:.045)*(call?.36:1)
  station.volume=call?.33:.84
  door.volume=call?.28:.6
  bed('birds',outside&&!night?.12:0)
  bed('night',outside&&night?.10:0)
  bed('water',outside?water*.22:0)
- if(outside&&traffic>0)effect('passing',traffic)
+ if(!space&&outside&&traffic>0)effect('passing',traffic)
 }
-function sweep(from,to,seconds,volume,delay=0,noise=false){
+function sweep(from,to,seconds,volume,delay=0,noise=false,pan=0){
  const t=context.currentTime+delay,end=t+seconds,g=context.createGain()
  let src
  if(noise){
@@ -189,7 +272,10 @@ function sweep(from,to,seconds,volume,delay=0,noise=false){
  }
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+Math.min(.08,seconds*.18))
  g.gain.exponentialRampToValueAtTime(.0001,end)
- g.connect(mix);src.start(t);src.stop(end)
+ if(pan&&context.createStereoPanner){
+  const stereo=context.createStereoPanner();stereo.pan.value=pan;g.connect(stereo).connect(mix)
+ }else g.connect(mix)
+ src.start(t);src.stop(end)
 }
 let air
 function effect(kind,strength=1){
@@ -222,13 +308,14 @@ function effect(kind,strength=1){
 
 // Read the current game text on the device. Never pass player chat or microphone audio.
 let reading=null
+function voiceActive(){return Number(document.documentElement?.dataset?.speakingUntil)>Date.now()}
 export function stopReading(){
  if(!reading)return
  const old=reading;reading=null
  window.speechSynthesis.cancel()
  old.done()
 }
-export function readAloud(text,done,speaker=''){
+export function readAloud(text,done,speaker='',volume=.85){
  stopReading()
  if(!enabled||document.hidden||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return false
  const available=window.speechSynthesis.getVoices()
@@ -242,7 +329,9 @@ export function readAloud(text,done,speaker=''){
  line.lang=voice?.lang||'en-US'
  line.rate=speaker ? .91+(seed%9)*.014 : .96
  line.pitch=speaker ? .9+((seed>>>3)%11)*.02 : 1
- line.volume=.85
+ if(/[!?]$/.test(text)){line.pitch+=.065;line.rate+=.035}
+ if(/\b(died|death|dead|missing|afraid|sorry|killed)\b/i.test(text)){line.rate*=.92;line.pitch-=.054}
+ line.volume=voiceActive()?volume*.28:volume
  reading={line,done}
  line.onend=line.onerror=()=>{if(reading?.line===line){reading=null;done()}}
  try{window.speechSynthesis.speak(line)}catch{reading=null;return false}

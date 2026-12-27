@@ -1,10 +1,40 @@
 import {identity,startRelay} from './relay.js'
+// A peer can wake a sync, never supply authoritative room data.
+let updates
+export function notifyPartner(){
+ try{if(updates?.readyState==='open')updates.send('sync')}catch{}
+}
+function bindChannel(channel){
+ updates=channel
+ let last=0
+ channel.onmessage=e=>{
+  if(e.data==='sync'&&updates===channel&&Date.now()-last>350){
+   last=Date.now();window.dispatchEvent(new Event('quay:refresh'))
+  }
+ }
+}
+function activity(ctx,source,enabled){
+ const analyser=ctx.createAnalyser()
+ analyser.fftSize=512
+ source.connect(analyser)
+ const samples=new Float32Array(512)
+ const tick=setInterval(()=>{
+  if(!enabled()||ctx.state!=='running')return
+  analyser.getFloatTimeDomainData(samples)
+  let power=0
+  for(const x of samples)power+=x*x
+  if(power/samples.length>.00045)document.documentElement.dataset.speakingUntil=String(Date.now()+540)
+ },110)
+ return ()=>{clearInterval(tick);try{source.disconnect(analyser)}catch{}}
+}
+
 // Prefer direct audio and fall back to the room relay.
 export function setupCall(room,media=navigator.mediaDevices){
  const $=id=>document.getElementById(id) as any
  const bar=$('callbar')
  if(!room||room.solo||!bar)return
  bar.hidden=$('mic').hidden=false
+ let localMeter,peerMeter
  let ctx,keys,relay,useRelay=false
  const audio=document.createElement('audio')
  audio.autoplay=true;audio.setAttribute('playsinline','');audio.hidden=true
@@ -27,6 +57,7 @@ export function setupCall(room,media=navigator.mediaDevices){
  return data
  }
  function resetLink(){
+ peerMeter?.();peerMeter=null;updates=null
  relay?.close();relay=null
  const link=pc;pc=null;link?.close()
  audio.srcObject=null;received=false;other='';failedAt=0;$('playpeer').hidden=true
@@ -34,7 +65,7 @@ export function setupCall(room,media=navigator.mediaDevices){
  function stop(text='Voice off'){
  epoch++;clearTimeout(timer);wakeTimer=joined=false;staleSince=serial=0
  if(token&&stream)signal('leave').catch(()=>{})
- resetLink();ctx?.close().catch(()=>{});ctx=keys=null;useRelay=false;$('relaycall').hidden=true;stream?.getTracks().forEach(t=>t.stop());stream=null;token='';beat=failures=0
+ localMeter?.();localMeter=null;resetLink();ctx?.close().catch(()=>{});ctx=keys=null;useRelay=false;$('relaycall').hidden=true;stream?.getTracks().forEach(t=>t.stop());stream=null;token='';beat=failures=0
  $('joincall').textContent='Join voice';$('mic').textContent='Voice';$('mic').dataset.state='off'
  $('mutecall').hidden=$('deafen').hidden=true;status(text)
  }
@@ -47,9 +78,14 @@ export function setupCall(room,media=navigator.mediaDevices){
  function createLink(peer,n){
  resetLink();other=peer.token
  const link=pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]})
+ if(link.createDataChannel){
+  if(room.seat===0)bindChannel(link.createDataChannel('case-updates'))
+  else link.ondatachannel=e=>{if(pc===link&&e.channel.label==='case-updates')bindChannel(e.channel)}
+ }
  link.ontrack=e=>{
  if(pc!==link)return
  audio.srcObject=e.streams[0]||new MediaStream([e.track]);received=true;hear()
+ try{peerMeter?.();peerMeter=activity(ctx,ctx.createMediaStreamSource(audio.srcObject),()=>!audio.muted)}catch{}
  e.track.onunmute=()=>{if(pc===link)hear()}
  }
  link.onconnectionstatechange=()=>{
@@ -156,7 +192,9 @@ export function setupCall(room,media=navigator.mediaDevices){
  ctx=new AudioContext();ctx.resume().catch(()=>{});audio.play().catch(()=>{})
  const mic=await media.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})
  if(n!==epoch){mic.getTracks().forEach(t=>t.stop());return}
- stream=mic;audio.muted=false;const pair=await identity().catch(()=>null);if(n!==epoch)return;keys=pair;$('relaycall').hidden=!keys
+ stream=mic;audio.muted=false
+ try{localMeter=activity(ctx,ctx.createMediaStreamSource(mic),()=>mic.getAudioTracks()[0]?.enabled)}catch{}
+ const pair=await identity().catch(()=>null);if(n!==epoch)return;keys=pair;$('relaycall').hidden=!keys
  $('joincall').textContent='Leave voice';$('mic').textContent='Mic on';$('mic').dataset.state='live'
  $('mutecall').hidden=$('deafen').hidden=false;$('mutecall').textContent='Mute';$('deafen').textContent='Deafen'
  stream.getAudioTracks()[0].onended=()=>{if(n===epoch)stop('Microphone disconnected. Join again.')}

@@ -1,6 +1,6 @@
-import {profile,fieldBook} from './field.js'
+import {profile,fieldBook,fieldDelta,mergeDesk} from './field.js'
 import {announce,recordedLine,voiceButton,stopRecording} from './recordings.js'
-import {setupCall} from './call.js'
+import {setupCall,notifyPartner} from './call.js'
 import {durableSession as sessionStorage, safeResume, storageNotice} from './local-storage.js'
 import {localAction} from './local-action.js'
 import {safeOnlineResume,makeOnlineTransport,makeOnlineSeatSession} from './online-session.js'
@@ -93,7 +93,7 @@ function setAccessPrefs(value){
  accessPrefs=parseAccessPrefs(value);try{localStorage['quay.accessibility']=JSON.stringify(accessPrefs)}catch{}
  applyAccessPrefs()
 }
-const cueLabels={cat:'Cat meows',dog:'Dog barks',bike:'Motorcycle starts',park:'Door shuts',start:'Car starts',stand:'Kickstand clicks',skid:'Tires skid',horn:'Horn sounds',rock:'Pebble clatters',bath:'Water splashes',brush:'Toothbrush scrubs',sleep:'Bedding rustles',repair:'Tools clink',radio:'Radio switch',chat:'New message',pin:'Map pin',ring:'Telephone rings',pencil:'Pencil scratches',stamp:'Case stamp',door:'Door opens or closes',find:'Item or evidence recorded',solve:'Deduction confirmed',paper:'Journal page rustles',crash:'Vehicle collision',glass:'Collision · Glass breaks'}
+const cueLabels={thunder:'Distant thunder',cat:'Cat meows',dog:'Dog barks',bike:'Motorcycle starts',park:'Door shuts',start:'Car starts',stand:'Kickstand clicks',skid:'Tires skid',horn:'Horn sounds',rock:'Pebble clatters',bath:'Water splashes',brush:'Toothbrush scrubs',sleep:'Bedding rustles',repair:'Tools clink',radio:'Radio switch',chat:'New message',pin:'Map pin',ring:'Telephone rings',pencil:'Pencil scratches',stamp:'Case stamp',door:'Door opens or closes',find:'Item or evidence recorded',solve:'Deduction confirmed',paper:'Journal page rustles',crash:'Vehicle collision',glass:'Collision · Glass breaks'}
 function showCue(kind){
  if(document.hidden||!accessPrefs.captions||!cueLabels[kind])return false
  const now=Date.now()
@@ -331,6 +331,59 @@ function showInterviewEvidence(id){
  talk(t.host+' · Cross-check the statement',t.claim+'<br><br>'+(options.length?'Which acquired record directly corrects this statement?':'Find and file evidence first, then return to the witness.'),options.concat([['Back to interview',()=>showInterview(t)],['Review journal',journal]]))
 }
 
+// Retries are scoped to the original case and seat. Field updates only
+// advance steps and union marks, so replay after a lost receipt is safe.
+let deskTimer,flushing=false,threadStart=''
+const queueKey=r=>'quay.queue.'+[r.code,r.born,r.id,r.seat].join('.')
+function pendingDesk(r){
+ try{return JSON.parse(sessionStorage[queueKey(r)]||'{}')}catch{return {}}
+}
+function queueField(r,id,photo){
+ if(r.solo||!storySame(r)||room.caseEpoch!==r.caseEpoch)return
+ const queue=pendingDesk(r)
+ queue[id]=fieldDelta(r,id,photo||queue[id]?.photo)
+ try{sessionStorage[queueKey(r)]=JSON.stringify(queue)}catch{return tell('Field notes are local. Storage full.')}
+ clearTimeout(deskTimer);deskTimer=setTimeout(flushDesk,160)
+}
+async function flushDesk(){
+ const r=room
+ if(flushing||!r||r.solo||!r.story||navigator.onLine===false)return
+ const item=Object.values(pendingDesk(r))[0] as any
+ if(!item)return
+ flushing=true
+ try{
+  const reply=await onlineTransport.request({type:'field',code:r.code,key:r.key,index:0,caseEpoch:r.caseEpoch||0,...item})
+  if(!storySame(r)||room.caseEpoch!==r.caseEpoch)return
+  if(reply.type==='room'){
+   const q=pendingDesk(r)
+   if(JSON.stringify(q[item.recordId])===JSON.stringify(item)){
+    delete q[item.recordId];sessionStorage[queueKey(r)]=JSON.stringify(q)
+   }
+   receive(reply);notifyPartner()
+  }else tell('Field note pending. Reopen the current scene.')
+ }catch{connection(false)}
+ finally{flushing=false}
+ if(room&&room.story&&!room.solo&&Object.keys(pendingDesk(room)).length){
+  clearTimeout(deskTimer);deskTimer=setTimeout(flushDesk,onlineFailed?4800:750)
+ }
+}
+function threadPanel(r,btn){
+ const records=r.story.records
+ const title=id=>records.find(x=>x.id===id)?.title
+ if(!title(threadStart))threadStart=''
+ const threads=r.board.links.map(key=>{
+  const pair=key.split('|')
+  return '<article class="thread">'+btn(pair.map(title).join(' ↔ ')+' · Remove',()=>send('board',{items:pair,present:false}))+'</article>'
+ }).join('')
+ return '<section class="thread-board"><small>Shared board · '+r.board.links.length+' threads</small><h3>Working theories</h3>'+threads+
+ (records.length<2?'<p>File two sources to draw a thread.</p>':'<p>Connect two sources to discuss a theory. Test it below to establish a finding.</p><div class="tools">'+records.map(e=>btn(e.title,()=>{
+  const from=threadStart
+  threadStart=from?'':e.id
+  if(from&&from!==e.id)send('board',{items:[from,e.id],present:true})
+  murderJournal()
+ },threadStart===e.id?'active':'')).join('')+'</div>')+'</section>'
+}
+
 async function workSurface(request){
  const origin=room
  show('field-lab','<section id="bench"><p>Opening field kit…</p></section>')
@@ -339,7 +392,7 @@ async function workSurface(request){
  const read=()=>{if(alive())return send('murder-examine',request)}
  try{
   const {bench}=await import('./bench.js')
-  if(alive())clearBench=bench(host,origin,request.recordId,read)
+  if(alive())clearBench=bench(host,room,request.recordId,read,thumb=>queueField(origin,request.recordId,thumb))
  }catch{
   if(!alive())return
   host.innerHTML='<p>3D close-up unavailable on this device.</p><button>Inspect written source</button>'
@@ -689,8 +742,8 @@ async function chooseInvestigation(){
  const {cases}=await localAction({type:'menu'})
  if(!room||room.code!==origin.code||room.caseEpoch!==origin.caseEpoch||!panel.open||mode!=='exit')return
  show('exit','<small>Case library</small><h2>Change investigation</h2><p id="switchHelp"></p><label>Category <select id="switchKind"></select></label><div id="caseShelf"></div><button id="switchBack">Back to menu</button>')
- const host=room.seat===0
- $('switchHelp').textContent=host?'Progress is saved for each case. Switching keeps this room and moves everyone to the selected case.':'Browse the cases here. Your host can change the investigation for both of you.'
+ 
+ $('switchHelp').textContent='Progress is saved per case. Either detective can switch the investigation for the room.'
  const kind=$('switchKind')
  categoryOptions(kind,cases)
  kind.onchange=()=>{
@@ -702,7 +755,7 @@ async function chooseInvestigation(){
    const label=document.createElement('small'),name=document.createElement('strong'),hook=document.createElement('span')
    label.textContent=c.category+' · '+(active?'Playing':origin.pausedCases?.includes(c.id)?'Resume':'New')
    name.textContent=c.title;hook.textContent=c.hook
-   card.disabled=active||!host;card.append(label,name,hook)
+   card.disabled=active;card.append(label,name,hook)
    card.onclick=()=>{if(room.caseEpoch===origin.caseEpoch)void send('switch-case',{id:c.id,caseEpoch:origin.caseEpoch||0})}
    shelf.append(card)
   }
@@ -775,12 +828,12 @@ async function send(type,props={},rawResponse=false){
  if(actualMode==='online'&&type!=='menu'){if(payload.type!=='error')connection(true);else if(type==='sync')connectionRejected()}
  const claimRequest=actualMode==='online'&&(type==='create'&&msg.createClaim||type==='join'&&msg.joinClaim)
  if(claimRequest&&payload.type==='room'){const confirmed=pendingClaims.confirm(msg,payload,pointer=>onlineSeats.save(pointer));if(!confirmed.ok){tell(confirmed.message);return rawResponse?{type:'error',message:confirmed.message}:false}}
- const accepted=type==='note'?confirmedNoteReceipt(payload,props.noteId):payload.type!=='error';receive(payload,!!claimRequest);if(examineOrigin&&accepted)openStoryInspection(examineOrigin,payload,props.recordId);return rawResponse?payload:accepted
+ const accepted=type==='note'?confirmedNoteReceipt(payload,props.noteId):payload.type!=='error';receive(payload,!!claimRequest);if(actualMode==='online'&&accepted&&!silent)notifyPartner();if(examineOrigin&&accepted)openStoryInspection(examineOrigin,payload,props.recordId);return rawResponse?payload:accepted
  }catch{if(actualMode==='online'){connection(false);recoverInitialOnlineMenu()}if(!silent){pending=null;const message=actualMode==='online'?'Online connection interrupted. Your local saves are intact. Retry or resume online.':'Local action could not be saved. Please retry.';tell(message);if(panel.open)$('error').textContent=message}return rawResponse?{type:'error',message:'Connection interrupted'}:false}
  finally{if(!silent){busy=false;setLobbyBusy(false)}}
 }
 async function pollOnline(){
- const delay=room?.online?(onlineFailed?3000:1500):3500
+ const delay=onlineFailed?3600:room?.online?1100:2600
  if(transportMode==='online'&&room&&!room.solo&&!document.hidden&&!busy&&!pollBusy&&!onlineUnavailable&&navigator.onLine!==false){pollBusy=true;paintRoomConnection();try{await send('sync')}finally{pollBusy=false;paintRoomConnection()}}
  setTimeout(pollOnline,delay)
 }
@@ -878,7 +931,13 @@ function receive(r,freshClaim=false){
   writeCasePref('caseIndex',r.id)
  }
  const old=room,prev=old&&current(),wasResume=!old&&!freshClaim&&!!activePointer()
- room=r;bindRoomText(r);update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
+ const fieldChanged=!r.solo&&r.story&&JSON.stringify(old?.field)!==JSON.stringify(r.field)
+ const boardChanged=!r.solo&&JSON.stringify(old?.board)!==JSON.stringify(r.board)
+ if(switched||!old)threadStart=''
+ room=r
+ if(fieldChanged){mergeDesk(r);$('bench')?.refresh?.()}
+ if((switched||!old)&&r.story&&!r.solo)void flushDesk()
+ bindRoomText(r);update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
  const a=current(),n=a.spots.filter(s=>s.found).length
  if((!old||switched)&&r.title==='Dead Air'&&r.pages.length===1)fx('ring')
  if(!old){
@@ -906,7 +965,7 @@ function receive(r,freshClaim=false){
  if(r.story){
  if(r.story.closed&&!old?.story?.closed){writeCasePref('solved'+r.id,'1');if(old)fx('solve');openStorySection('Resolution')}
  else if(!old){if(!wasResume)openStorySection('Case');tell('Follow your case file to the secured crime scene.')}
- else if(mode==='journal'&&panel.open&&(JSON.stringify(r.story)!==JSON.stringify(old.story)||JSON.stringify(r.notes)!==JSON.stringify(old.notes)||r.online!==old.online)){
+ else if(mode==='journal'&&panel.open&&((fieldChanged&&storySection==='Evidence')||(boardChanged&&['Evidence','Connections'].includes(storySection))||JSON.stringify(r.story)!==JSON.stringify(old.story)||JSON.stringify(r.notes)!==JSON.stringify(old.notes)||r.online!==old.online)){
  // Note-only updates preserve the user's current input; story changes rebuild the visible file from actual records.
  if(storySection==='Notes'&&JSON.stringify(r.story)===JSON.stringify(old.story))notes()
  else murderJournal()
@@ -924,7 +983,7 @@ function receive(r,freshClaim=false){
  if(a.answers&&!prev?.answers){if(old)fx('solve');if(r.pages.length===4)writeCasePref('solved'+r.id,'1');result()}
  else if(old&&panel.open&&panel.classList.contains('case-desk')&&(a.leadsLeft!==prev?.leadsLeft||old.online!==r.online))deduce()
  else if(old&&mode==='journal'&&panel.open){
- if(a.hints.length!==prev?.hints.length||old.ready.join()!==r.ready.join()||a.evidenceCount!==prev.evidenceCount||old.online!==r.online||a.spots.filter(s=>s.found).length!==prev.spots.filter(s=>s.found).length||JSON.stringify(a.interviews)!==JSON.stringify(prev.interviews)||JSON.stringify(a.corroborated)!==JSON.stringify(prev.corroborated)){const y=panel.scrollTop;journal();panel.scrollTop=y}
+ if(boardChanged||a.hints.length!==prev?.hints.length||old.ready.join()!==r.ready.join()||a.evidenceCount!==prev.evidenceCount||old.online!==r.online||a.spots.filter(s=>s.found).length!==prev.spots.filter(s=>s.found).length||JSON.stringify(a.interviews)!==JSON.stringify(prev.interviews)||JSON.stringify(a.corroborated)!==JSON.stringify(prev.corroborated)){const y=panel.scrollTop;journal();panel.scrollTop=y}
  else if(old.notes.length!==r.notes.length||old.notes.at(-1)!==r.notes.at(-1))notes()
  }
 }
@@ -1170,6 +1229,7 @@ function murderJournal(){
  const go=section=>{if(!storySame(r))return;storySection=section;storyQuery='';fx('paper');murderJournal()}
  const location=id=>storyLocation(r,id)?.title||'Case source'
  const labels=ids=>ids.map(id=>known.get(id)?.title||formed.get(id)?.label).filter(Boolean)
+ const pinned=r.board?r.board.pins:store.pins
  const toggle=(arr,id)=>{fx('stamp');if(!storySame(r)||!known.has(id))return;const i=arr.indexOf(id);if(i<0)arr.push(id);else arr.splice(i,1);save();murderJournal()}
  const sections=['Case','Evidence','People','Places','Timeline','Connections','Notes','Accuse',...(s.closed?['Resolution']:[])]
  if(!sections.includes(storySection))storySection='Case'
@@ -1188,20 +1248,21 @@ function murderJournal(){
  page=search+'<p class="story-hint">Only sources filed in your case are shown as evidence. An interview is a claim, not proof by itself.</p>'
  for(const [key,entry] of Object.entries(fieldBook(r)) as any){
   const info=profile(key)
-  if(!info||!Array.isArray(entry.notes)||(!entry.notes.length&&!entry.photo))continue
+  if(!info||!Array.isArray(entry.notes)||(!entry.notes.length&&!entry.photo&&!entry.sharedPhoto))continue
   const photo=typeof entry.photo==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.photo)?'<img class="lab-photo" alt="Scene photograph" src="'+entry.photo+'">':''
-  const share=!r.solo&&entry.notes.length?btn('Copy observations to shared notes',async()=>{
+  const shared=entry.sharedPhoto?'<figure><img class="lab-photo" alt="Shared field photo" src="'+entry.sharedPhoto+'"><figcaption>Shared print</figcaption></figure>':''
+  const share=!r.solo&&entry.notes.length?btn('Quote in shared notes',async()=>{
    if(!storySame(r))return
    const ok=await send('note',{text:(info.name+' · '+entry.notes.join(' / ')).slice(0,380),noteId:crypto.randomUUID()})
    if(ok)tell('Observations shared in Notes.')
   }):''
-  page+='<details class="story-hint"><summary>Field notes · '+esc(info.name)+'</summary>'+photo+entry.notes.map(n=>'<p>'+esc(n)+'</p>').join('')+share+'</details>'
+  page+='<details class="story-hint"><summary>Field notes · '+esc(info.name)+'</summary>'+photo+shared+entry.notes.map(n=>'<p>'+esc(n)+'</p>').join('')+share+'</details>'
  }
  if(typeof tutorialActive==='function'&&tutorialActive(r)&&s.records.length){tutorialOpenedJournal(r);page+='<section class="coach-inline"><div><small>Investigation guide</small><strong>Review your acquired record</strong><p>Choose Pin or Mark reviewed on a recorded source.</p></div>'+btn('Skip guide',()=>tutorialStop(r,'skipped'))+'</section>'}
  page+='<div class="cards">'
- for(const e of [...s.records].sort((a,b)=>Number(store.pins.includes(b.id))-Number(store.pins.includes(a.id))||(a.foundAt||0)-(b.foundAt||0))){
+ for(const e of [...s.records].sort((a,b)=>Number(pinned.includes(b.id))-Number(pinned.includes(a.id))||(a.foundAt||0)-(b.foundAt||0))){
  const meta=(e.kind==='testimony'?'Testimony':'Recorded source')+' · '+location(e.location)
- page+=card(e.title,'<p class="story-exact">'+esc(e.text)+'</p><div class="record-meta">'+esc('Filed '+storyTime(e.foundAt)+(r.solo?'':e.foundBy===r.seat?' · You':' · Partner'))+'</div><div class="tools">'+btn(store.pins.includes(e.id)?'Unpin':'Pin',()=>toggle(store.pins,e.id))+btn(store.checked.includes(e.id)?'Reviewed ✓':'Mark reviewed',()=>toggle(store.checked,e.id))+(!r.solo&&e.seat===r.seat&&!e.shared&&!s.closed?btn('Share with partner',()=>send('murder-share',{recordId:e.id}),'hot'):e.shared?'<span class="story-badge">Shared</span>':'')+placeBtn(e)+'</div>',meta,[e.title,location(e.location),e.text,e.person].filter(Boolean).join(' '),'got')
+ page+=card(e.title,'<p class="story-exact">'+esc(e.text)+'</p><div class="record-meta">'+esc('Filed '+storyTime(e.foundAt)+(r.solo?'':e.foundBy===r.seat?' · You':' · Partner'))+'</div><div class="tools">'+btn(pinned.includes(e.id)?'Unpin':'Pin',()=>r.board?send('board',{items:[e.id],present:!pinned.includes(e.id)}):toggle(store.pins,e.id))+btn(store.checked.includes(e.id)?'Reviewed ✓':'Mark reviewed',()=>toggle(store.checked,e.id))+(!r.solo&&e.seat===r.seat&&!e.shared&&!s.closed?btn('Share with partner',()=>send('murder-share',{recordId:e.id}),'hot'):e.shared?'<span class="story-badge">Shared</span>':'')+placeBtn(e)+'</div>',meta,[e.title,location(e.location),e.text,e.person].filter(Boolean).join(' '),'got')
  }
  page+='</div>'
  const missing=s.resources.filter(e=>!e.collected).length
@@ -1222,7 +1283,7 @@ function murderJournal(){
  page+='<h3>Record history</h3>'+[...s.records].sort((a,b)=>(a.foundAt||0)-(b.foundAt||0)).map(e=>card(e.title,'<p>'+esc(location(e.location))+'</p>',storyTime(e.foundAt),'','got')).join('')
  }
  if(storySection==='Connections'){
- page='<h3>Build your case</h3><p>Select a question, then choose relevant filed records. Three findings unlock the accusation. Optional findings earn 10 points each.</p><div class="story-conclusions">'
+ page=(r.board?threadPanel(r,btn):'')+'<h3>Build your case</h3><p>Select a question, then choose relevant filed records. Three findings unlock the accusation. Optional findings earn 10 points each.</p><div class="story-conclusions">'
  const required=id=>s.accusation.requiredProof.includes(id)
  for(const c of [...s.conclusions].sort((a,b)=>Number(required(b.id))-Number(required(a.id)))){
  const unmet=(c.requires||[]).filter(id=>!formed.has(id))
@@ -1299,6 +1360,7 @@ function journal(){
  let data={pins:[],checked:[],links:[],ranks:{}}
  try{const legacy='book'+r.code+'-'+r.pages.length;if(!caseSuffix(r)&&r.solo&&!sessionStorage[key]&&sessionStorage[legacy]){sessionStorage[key]=sessionStorage[legacy];sessionStorage.removeItem(legacy)}const saved=JSON.parse(sessionStorage[key]||'null');if(saved&&Array.isArray(saved.pins)&&Array.isArray(saved.checked)&&Array.isArray(saved.links)&&saved.ranks&&typeof saved.ranks==='object')data=saved}catch{}
  const save=()=>{try{sessionStorage[key]=JSON.stringify(data)}catch{tell('Journal changes could not be saved in this browser.')}}
+ const deskPins=r.board?r.board.pins.map(Number):data.pins
  const sections=['Brief','Evidence','Board','Collection','Notes','History']
  if(boardIndex!==r.pages.length){boardIndex=r.pages.length;chosen='';query='';filter='All'}
  const go=i=>{if($('bookbody'))$('bookbody').scrollTop=0;tab=i;query='';filter='All';fx('paper');journal()}
@@ -1340,14 +1402,14 @@ function journal(){
  const options=clues?['All','Found','Missing','Pinned','Reviewed']:['All','Recorded','Missing']
  if(!options.includes(filter))filter='All'
  page='<div class="tools"><input id="searchbook" type="search" placeholder="Search '+(clues?'evidence or names':'items or venues')+'" value="'+escapeText(query)+'">'+options.map(f=>btn(f,()=>{filter=f;journal()},filter===f?'active':'')).join('')+'</div><div id="matches"></div><div class="cards">'
- const list=clues?[...a.spots].sort((s,t)=>Number(data.pins.includes(t.id))-Number(data.pins.includes(s.id))):catalog
+ const list=clues?[...a.spots].sort((s,t)=>Number(deskPins.includes(t.id))-Number(deskPins.includes(s.id))):catalog
  for(const s of list){
- const found=clues?s.found:collected(s.id),pin=data.pins.includes(s.id),read=data.checked.includes(s.id)
+ const found=clues?s.found:collected(s.id),pin=(clues?deskPins:data.pins).includes(s.id),read=data.checked.includes(s.id)
  if((filter==='Found'||filter==='Recorded')&&!found||filter==='Missing'&&found||filter==='Pinned'&&!pin||filter==='Reviewed'&&!read)continue
  const searchText=clues?(found?[spot(s),...s.lines].join(' '):'Unfiled source'):[s.name,s.v.name,s.v.stations[s.k]].join(' ')
  page+='<article class="record '+(found?'got':'')+'" data-search="'+escapeText(searchText)+'"><small>'+(found?'✓ ': '○ ')+escapeText(clues?(found?(s.foundBy===1-r.seat&&!r.solo?'Partner · ':'')+spot(s):'Unfiled source'):s.v.name+' · '+s.v.stations[s.k])+'</small>'
  if(clues){
- page+='<p>'+(found?s.lines.join('<br>'):'Investigate the known scenes')+'</p><div class="tools">'+(found?btn(pin?'Unpin':'Pin',()=>toggle(data.pins,s.id))+btn(read?'Reviewed ✓':'Mark reviewed',()=>toggle(data.checked,s.id))+btn('Link',()=>{chosen=String(s.id);go(2)})+(s.artifact&&s.inspection&&typeof inspectRecordedArtifact==='function'?btn('Inspect record',()=>inspectRecordedArtifact(s.id)):''):btn('Open map',map))+'</div>'
+ page+='<p>'+(found?s.lines.join('<br>'):'Investigate the known scenes')+'</p><div class="tools">'+(found?btn(pin?'Unpin':'Pin',()=>r.board&&clues?send('board',{items:[String(s.id)],present:!pin}):toggle(data.pins,s.id))+btn(read?'Reviewed ✓':'Mark reviewed',()=>toggle(data.checked,s.id))+btn('Link',()=>{chosen=String(s.id);go(2)})+(s.artifact&&s.inspection&&typeof inspectRecordedArtifact==='function'?btn('Inspect record',()=>inspectRecordedArtifact(s.id)):''):btn('Open map',map))+'</div>'
  }else page+='<h3>'+s.name+'</h3>'+btn('Visit',()=>{panel.close();travel(s.v.x,s.v.z+4.26)})
  page+='</article>'
  }
@@ -1357,14 +1419,14 @@ function journal(){
  const found=[...a.spots].filter(s=>s.found)
  page='<h3>Connections</h3><p>Select two pieces of evidence to link them. Select a connection to remove it.</p><div class="tools">'
  for(const s of found)page+=btn(spot(s),()=>{
- if(chosen&&chosen!==String(s.id)){const pair=[Number(chosen),s.id].sort((a,b)=>a-b).join('-');if(!data.links.includes(pair))data.links.push(pair);chosen='';save()}else chosen=chosen?'':String(s.id)
+ if(chosen&&chosen!==String(s.id)){const pair=[Number(chosen),s.id].sort((a,b)=>a-b).join('-');if(r.board)send('board',{items:pair.split('-'),present:true});else if(!data.links.includes(pair))data.links.push(pair);chosen='';save()}else chosen=chosen?'':String(s.id)
  journal()},String(s.id)===chosen?'active':'')
  page+='</div>'
  if(!found.length)page+=btn('Find your first clue',()=>go(1))
  if(chosen)page+='<p>'+found.find(s=>s.id===+chosen)?.lines.join(' ')+'</p>'
- for(const pair of data.links){
+ for(const pair of (r.board?r.board.links.map(k=>k.replace('|','-')):data.links)){
  const duo=pair.split('-').map(id=>found.find(s=>s.id===+id))
- if(duo.every(Boolean))page+='<article class="link">'+btn(duo.map(spot).join(' ↔ ')+' ×',()=>toggle(data.links,pair))+'<p>'+duo.map(s=>s.lines.join(' ')).join('<br>')+'</p></article>'
+ if(duo.every(Boolean))page+='<article class="link">'+btn(duo.map(spot).join(' ↔ ')+' ×',()=>r.board?send('board',{items:pair.split('-'),present:false}):toggle(data.links,pair))+'<p>'+duo.map(s=>s.lines.join(' ')).join('<br>')+'</p></article>'
  }
  page+=witnessCards(a,true)
  page+='<h3>Suspect tracker</h3><p>Tap a name to cycle Open → Suspect → Cleared. These are your notes, not verified outcomes.</p><div class="tools">'+r.cast.map(x=>btn(x+' · '+['Open','Suspect','Cleared'][data.ranks[x]||0],()=>{data.ranks[x]=((data.ranks[x]||0)+1)%3;save();journal()},data.ranks[x]===1?'active':'')).join('')+'</div>'
@@ -1413,7 +1475,8 @@ $('coach-skip').onclick=()=>tutorialStop(room,'skipped')
 start(send,inspect,interact)
 $('online-retry').onclick=()=>retryRoomConnection()
 window.addEventListener('offline',paintRoomConnection)
-window.addEventListener('online',()=>{paintRoomConnection();if(room&&transportMode==='online')void retryRoomConnection()})
+window.addEventListener('quay:refresh',()=>{if(!document.hidden&&!busy)void retryRoomConnection()})
+window.addEventListener('online',()=>{void flushDesk();paintRoomConnection();if(room&&transportMode==='online')void retryRoomConnection()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){paintRoomConnection();if(room&&transportMode==='online'&&Date.now()-onlineLast>8500)void retryRoomConnection()}})
 setInterval(paintRoomConnection,1500)
 const resume=safeResume(sessionStorage.quay),online=onlineSeats.active()

@@ -1198,12 +1198,25 @@ function loop(now){
  const p=actor.body.position
  if(state&&now>=nextSound){
   nextSound=now+210
-  let pond=0,passing=0
+  let pond=0,passing=0,car=null,walker=null,person=null
+  if(!paused()&&state.partner?.[0]===area&&!state.partner[4]&&other.body.visible){
+   const x=other.body.position.x-p.x,z=other.body.position.z-p.z,d=Math.hypot(x,z)
+   if(d<10&&Math.hypot(other.body.position.x-state.partner[1],other.body.position.z-state.partner[2])>.045)walker={x,z,d}
+  }
   if(area<0){
    for(const lake of parks)pond=Math.max(pond,1-Math.hypot((lake.x-p.x)/16,(lake.z-p.z)/11))
-   for(const car of traffic)passing=Math.max(passing,1-Math.hypot(car.x-p.x,car.z-p.z)/10)
+   for(const vehicle of traffic){
+    const x=vehicle.x-p.x,z=vehicle.z-p.z,d=Math.hypot(x,z)
+    if(d<(car?.d??33))car={x,z,d}
+   }
+   if(!paused()&&!ride)for(const neighbour of neighbours){
+    const r=neighbour.friend,x=r.x-p.x,z=r.z-p.z,d=Math.hypot(x,z)
+    if(d>9||!r.obj?.visible)continue
+    if(d<(person?.d??6.8)&&Math.abs(neighbour.x-r.x)<3.6)person={name:r.name,friend:neighbour.name,k:r.k,d}
+    if(!walker&&Math.abs(Math.cos(now*.00052+r.k))>.64)walker={x,z,d}
+   }
   }
-  surroundings(area<0,night,Math.min(1,pond*2),passing)
+  surroundings(area<0,night,Math.min(1,pond*2),passing,{area,hour,car,walker,person})
   if(ride&&paused())engine(-1)
   if(ride&&!paused()&&lastSpeed>10&&lastSpeed-speedNow>5)fx('skid')
   lastSpeed=ride?speedNow:0

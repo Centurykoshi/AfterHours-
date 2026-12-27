@@ -44,6 +44,7 @@ export async function startRelay(ctx,stream,privateKey,pub,exchange,report,nextS
      const v=(pcm[j]-128)/127
      floats[j]=Math.sign(v)*Math.expm1(Math.abs(v)*Math.log(256))/255
     }
+    if(floats.some(v=>Math.abs(v)>.075))document.documentElement.dataset.speakingUntil=String(Date.now()+650)
     const source=ctx.createBufferSource();source.buffer=buffer;source.connect(output)
     if(nextAt<ctx.currentTime||nextAt>ctx.currentTime+.85)nextAt=ctx.currentTime+.07
     source.start(nextAt);nextAt+=buffer.duration
