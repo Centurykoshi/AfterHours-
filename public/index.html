@@ -320,7 +320,7 @@ nav button,#dock button,.glass button,#act,.map button,.journal button,.settings
   <path d="m16.5 9.5 5 5" />
 </svg></button>
 <section id="dock" class="glass lobby">
-<div class="folder"><select id="category" aria-label="Case category"></select><div class="row"><button id="back" aria-label="Previous case"><svg class="ico arrow-left" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
+<div class="folder"><select id="category" hidden></select><button id="pick-kind" aria-haspopup="dialog">All cases</button><div class="row"><button id="back" aria-label="Previous case"><svg class="ico arrow-left" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
   width="24"
   height="24"
   viewBox="0 0 24 24"
@@ -332,7 +332,7 @@ nav button,#dock button,.glass button,#act,.map button,.journal button,.settings
 >
   <path d="m12 19-7-7 7-7" />
   <path d="M19 12H5" />
-</svg></button><div class="choose"><small id="number">Case library</small><h2 id="title">Opening files…</h2><select aria-label="Choose case" id="cases"></select></div><button id="forward" aria-label="Next case"><svg class="ico arrow-right" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
+</svg></button><div class="choose"><small id="number">Case library</small><h2 id="title">Opening files…</h2><select id="cases" hidden></select><button id="pick-case" aria-label="Choose case" aria-haspopup="dialog" disabled></button></div><button id="forward" aria-label="Next case"><svg class="ico arrow-right" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
   width="24"
   height="24"
   viewBox="0 0 24 24"
@@ -413,5 +413,5 @@ nav button,#dock button,.glass button,#act,.map button,.journal button,.settings
 <aside id="coach" class="game glass" hidden><div role="status" aria-live="polite" aria-atomic="true"><small>Investigation guide</small><strong id="coach-title"></strong><p id="coach-text"></p></div><button id="coach-skip" type="button">Skip guide</button></aside>
 <div id="audio-caption" aria-hidden="true" hidden></div><div id="caption-live" class="sr-only" role="status" aria-live="polite"></div>
 <div id="joy" class="game"><div></div></div><button id="act" hidden></button><div id="toast" role="status"></div><p id="local-status" role="alert" hidden style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:110;background:#fde1ae;color:#3b2921;max-width:min(90vw,520px);padding:12px;border-radius:10px"></p>
-<div id="room-chat-scrim" class="game room-chat-scrim" hidden aria-hidden="true" data-open="false"></div><aside id="room-chat-drawer" class="game paper-correspondence" role="complementary" aria-labelledby="room-chat-title" aria-hidden="true" inert hidden data-open="false"><header class="room-chat-heading"><div><small id="room-chat-label">After Hours · Private room</small><h2 id="room-chat-title">Correspondence</h2></div><button type="button" id="room-chat-close" aria-label="Close chat" title="Close · Escape">×</button></header><section id="callbar" hidden><button id="playpeer" hidden>Hear audio</button> <button id="joincall">Join voice</button> <button id="mutecall" hidden>Mute</button> <button id="deafen" hidden>Deafen</button><button id="relaycall" hidden>Use relay</button><small id="call-state" role="status">Voice off · Direct audio with encrypted relay fallback</small></section><div id="room-text-host"></div></aside><dialog id="panel"><button id="close">Close</button><section id="page"></section><p id="error" role="alert"></p></dialog>
+<dialog id="catalog" aria-labelledby="catalog-title"><div><h2 id="catalog-title"></h2><button id="catalog-close">Close</button></div><section id="catalog-items"></section></dialog><div id="room-chat-scrim" class="game room-chat-scrim" hidden aria-hidden="true" data-open="false"></div><aside id="room-chat-drawer" class="game paper-correspondence" role="complementary" aria-labelledby="room-chat-title" aria-hidden="true" inert hidden data-open="false"><header class="room-chat-heading"><div><small id="room-chat-label">After Hours · Private room</small><h2 id="room-chat-title">Correspondence</h2></div><button type="button" id="room-chat-close" aria-label="Close chat" title="Close · Escape">×</button></header><section id="callbar" hidden><button id="playpeer" hidden>Hear audio</button> <button id="joincall">Join voice</button> <button id="mutecall" hidden>Mute</button> <button id="deafen" hidden>Deafen</button><button id="relaycall" hidden>Use relay</button><small id="call-state" role="status">Voice off · Direct audio with encrypted relay fallback</small></section><div id="room-text-host"></div></aside><dialog id="panel"><button id="close">Close</button><section id="page"></section><p id="error" role="alert"></p></dialog>
 <script type="module" src="/client.js"></script></body></html>

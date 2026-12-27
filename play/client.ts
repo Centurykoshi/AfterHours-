@@ -756,6 +756,35 @@ function receive(r,freshClaim=false){
  list.replaceChildren(...r.cases.map(c=>new Option(c.title,String(c.id))))
  const category=$('category')
  categoryOptions(category,r.cases)
+ const picker=$('catalog'),items=$('catalog-items')
+ $('catalog-close').onclick=()=>picker.close()
+ picker.onclick=e=>{if(e.target===picker)picker.close()}
+ function browse(byKind){
+  const control=byKind?category:list
+  $('catalog-title').textContent=byKind?'Case category':'Choose case'
+  items.replaceChildren()
+  for(const option of control.options){
+   if(option.disabled)continue
+   const row=document.createElement('button')
+   const label=document.createElement('strong')
+   label.textContent=option.text
+   row.append(label)
+   const detail=document.createElement('small')
+   detail.textContent=byKind?(option.value==='All cases'?r.cases:r.cases.filter(c=>c.category===option.value)).length+' files':r.cases[option.index].category
+   if(option.selected){row.setAttribute('aria-current','true');detail.textContent+=' · Selected'}
+   row.append(detail)
+   row.onclick=()=>{control.selectedIndex=option.index;picker.close();control.onchange();if(!byKind)fx('paper')}
+   items.append(row)
+  }
+  picker.showModal()
+  const currentRow=items.querySelector('[aria-current]')
+  currentRow?.focus({preventScroll:true})
+  currentRow?.scrollIntoView({block:'center'})
+  fx('paper')
+ }
+ $('pick-case').disabled=false
+ $('pick-case').onclick=()=>browse(false)
+ $('pick-kind').onclick=()=>browse(true)
  category.onchange=()=>{
   fx('paper')
   const allowed=filterCatalog(category,r.cases).map(c=>c.id)
@@ -765,6 +794,8 @@ function receive(r,freshClaim=false){
  }
  list.onchange=()=>{
  const i=list.selectedIndex
+ $('pick-kind').textContent=category.value
+ $('pick-case').setAttribute('aria-label','Choose case, currently '+r.cases[i].title)
  $('pitch').textContent=r.cases[i].hook
  $('number').textContent=r.cases[i].category+' · '+(i+1)+' / '+r.cases.length+(readCasePref('solved'+i)?' · Closed':'')
  $('title').textContent=r.cases[i].title
