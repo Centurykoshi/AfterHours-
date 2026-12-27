@@ -1,6 +1,6 @@
 import {durableSession as sessionStorage} from './local-storage.js'
 import {createCarVisual,createBikeVisual} from './vehicle-visuals.js'
-import {vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep} from './vehicle-collision.js'
+import {vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep,vehiclesOverlap,vehicleTerrainClear,validTravelDestination,canEnterVehicle} from './vehicle-collision.js'
 import {profile} from './lighting.js'
 import {venues} from './venues.js'
 import models from './towers.js'
@@ -336,7 +336,6 @@ function parked(x,z,color,own=false){
  const variant=own?0:Math.max(0,coatColors.indexOf(color))%3
  const g=createCarVisual(color,own,variant,night);g.position.set(x,0,z);maker.add(g);return g
 }
-
 let shake=0,cooldown=0,shards=[],bump=0
 function impact(force){
  if(force<2.4||cooldown>0)return
@@ -419,8 +418,9 @@ function streetProps(x,z,k){
  }
  pot(x+1.68,z,k%3?red:brass)
 }
-function bike(){ const g=createBikeVisual(red,night);maker.add(g);return g }
-
+function bike(){
+ const g=createBikeVisual(red,night);maker.add(g);return g
+}
 function pet(cat){
  const c=cat?'#e48a37':'#975438'
  return local(0,0,0,()=>{
@@ -678,10 +678,10 @@ function nearbyVehicles(x,z){
  return result
 }
 function vehicleClear(x,z,r=.32){return nearbyVehicles(x,z).every(b=>outsideVehicle(x,z,b,r))}
-function stand(x,z,actorOccupancy=false){
+function stand(x,z,actorOccupancy=false,margin=null){
  const col=Math.round(x/32),row=Math.round(z/24),X=x-col*32,Z=z-row*24
  if(Math.abs(x)>206||Math.abs(z)>130)return false
- const b=ride===1?1.23:ride?.65:.32,k=(col+6)*11+row+5
+ const b=margin??(ride===1?1.23:ride?.65:.32),k=(col+6)*11+row+5
  if(Math.abs(X)<13&&Z<0&&Z>-12){
  if(!col&&!row&&houses.some(([a,c])=>Math.abs(x-a)<3.39+b&&Math.abs(z-c)<2.57+b))return false
  if(water.has(k))return (X/10)**2+((Z+6)/5)**2>1&&!(Math.abs(Math.abs(X)-11)<.7&&Math.abs(Z+6)<1)
@@ -694,6 +694,10 @@ function stand(x,z,actorOccupancy=false){
  if(k%3===0&&!outsideVehicle(X,Z,vehicleBody(8,5.15,0),b))return false
  if(actorOccupancy&&!vehicleClear(x,z,b))return false
  return true
+}
+function drivingClear(x,z,heading){
+ const shape=vehicleBody(x,z,heading-pi/2,ride===2)
+ return nearbyVehicles(x,z).every(b=>!vehiclesOverlap(shape,b))&&vehicleTerrainClear(shape,(a,c)=>stand(a,c,false,.26))
 }
 const water=new Set(parks.map(p=>p.k))
 function resetStage(){
@@ -729,7 +733,12 @@ function mountTarget(r){
 }
 function mount(i){
  if(area!==-1)return
- if(i&&(ride||vehicleDistance(actor.body.position.x,actor.body.position.z,bodyFor(rides[i]))>1.05))return
+ if(i){
+ const p=actor.body.position
+ if(ride||!canEnterVehicle(bodyFor(rides[i]),p.x,p.z,(a,c)=>stand(a,c,false,.30)&&nearbyVehicles(a,c).filter(b=>b.x!==rides[i].x||b.z!==rides[i].z).every(b=>outsideVehicle(a,c,b,.30)))){
+ handle('blockedVehicle',null);return
+ }
+ }
  if(!i&&ride){
  const p=actor.body.position
  const old=ride,vehicle=rides[old];ride=0
@@ -843,13 +852,15 @@ export function life(act){
  day(0);dirty=true
 }
 export function mapData(){
- return {lots,parks,rides,p:actor.body.position,area,houses,home,names:names[state.id],partner}
+ return {lots,parks,streets,rides,p:actor.body.position,area,houses,home,names:names[state.id],partner,facing:actor.body.rotation.y,ride,damage}
 }
 export function travel(x,z){
- if(ride){mount(0);if(ride)return}
+ if(ride){mount(0);if(ride)return false}
+ const target=validTravelDestination(x,z,(a,c)=>stand(a,c,true))
+ if(!target){handle('travelBlocked',null);return false}
  if(area>=0){area=-1;dynamic.visible=true;zoom=1;resize()}
- if(!stand(x,z,true)){x=Math.max(-202,Math.min(202,x));z=Math.max(-117,Math.min(123,Math.round(z/24)*24+3))}
- if(stand(x,z,true)){actor.body.position.set(x,0,z);goal=null;path=[];auto=null;freeze='';refreshTown();signs();follow(1)}
+ actor.body.position.set(target[0],0,target[1]);goal=null;path=[];auto=null;freeze='';refreshTown();signs();follow(1)
+ return true
 }
 
 export const place=(id:number,k:number)=>(names[id][Math.floor(k/4)]||'Home')+' · '+objectNames[k%4]
@@ -949,7 +960,9 @@ function joystick(e){
 }
 joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);joystick(e)}
 joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))joystick(e)}
-joy.onlostpointercapture=()=>{stick=[0,0];joy.firstElementChild.style.transform=''}
+const releaseStick=()=>{stick=[0,0];joy.firstElementChild.style.transform=''}
+joy.onlostpointercapture=releaseStick
+joy.onpointercancel=releaseStick
 el('act').onclick=interact
 window.addEventListener('keydown',e=>{
  if(paused()||!state||e.target.matches('input,textarea,select'))return
@@ -961,7 +974,9 @@ window.addEventListener('keydown',e=>{
  if(k==='j')el('journal').click()
 })
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
-window.addEventListener('blur',()=>{keys.clear();stick=[0,0]})
+const clearInput=()=>{keys.clear();releaseStick();vx=vz=0;speedNow=0;goal=null;path=[];auto=null}
+window.addEventListener('blur',clearInput)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput()})
 canvas.onpointerdown=e=>{
  if(!state||paused())return
  const ray=new T.Raycaster()
@@ -1004,7 +1019,7 @@ function loop(now){
  const next=car.x>205?-205:car.x+dt*4.6
  const shape=vehicleBody(next,car.z,0),radius=ride===1?1.23:ride?.65:.32
  // Stop the traffic before striking or enclosing the local pedestrian or parked/active vehicle.
- const obstruction=[...rides.slice(1)].some(other=>!outsideVehicle(other.x,other.z,shape,other===rides[2]?.65:1.23))
+ const obstruction=[...rides.slice(1)].some(other=>vehiclesOverlap(shape,bodyFor(other)))
  if(!obstruction&&(area!==-1||outsideVehicle(p.x,p.z,shape,radius)))car.x=next
  }
  
@@ -1019,11 +1034,13 @@ function loop(now){
  vx+=(dx*cap/mag-vx)*t;vz+=(dz*cap/mag-vz)*t
  speedNow=Math.hypot(vx,vz)
  if(speedNow>.12){
- const desired=Math.atan2(vx,vz);actor.body.rotation.y+=Math.atan2(Math.sin(desired-actor.body.rotation.y),Math.cos(desired-actor.body.rotation.y))*(1-Math.exp(-sub*12))
+ const desired=Math.atan2(vx,vz),priorYaw=actor.body.rotation.y
+ const yaw=priorYaw+Math.atan2(Math.sin(desired-priorYaw),Math.cos(desired-priorYaw))*(1-Math.exp(-sub*12))
+ if(drivingClear(p.x,p.z,yaw))actor.body.rotation.y=yaw
  const collision=[...locals,...neighbours,...pets].some(r=>Math.hypot(r.x-p.x-vx*sub,r.z-p.z-vz*sub)<(r.kind?1.35:2.8)&&Math.hypot(r.x-p.x,r.z-p.z)>Math.hypot(r.x-p.x-vx*sub,r.z-p.z-vz*sub))
  if(!collision){
- if(stand(p.x+vx*sub,p.z,true))p.x+=vx*sub;else{impact(Math.abs(vx));vx*=-.28}
- if(stand(p.x,p.z+vz*sub,true))p.z+=vz*sub;else{impact(Math.abs(vz));vz*=-.28}
+ if(drivingClear(p.x+vx*sub,p.z,actor.body.rotation.y))p.x+=vx*sub;else{impact(Math.abs(vx));vx*=-.28}
+ if(drivingClear(p.x,p.z+vz*sub,actor.body.rotation.y))p.z+=vz*sub;else{impact(Math.abs(vz));vz*=-.28}
  }else{vx*=-.17;vz*=-.17}
  }
  continue

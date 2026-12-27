@@ -104,6 +104,7 @@ function showInterviewEvidence(id){
 }
 
 function interact(kind,r){
+ if(kind==='travelBlocked'){tell('No clear destination nearby. Try a different entrance or street.');return}
  if(kind==='blockedVehicle'){tell('No room to enter or exit here. Move to a clear side of the vehicle.');return}
  if(kind==='damage'){tell('Windshield shattered · Visit Motor Works on the map for repairs.');return}
  if(kind==='host'||kind==='shelf')return visit(kind,r)
@@ -157,32 +158,188 @@ function deduce(){
  })
  $('responses').before(slots)
 }
-function map(){
- const d=mapData()
- show('map','<small>Lantern Quay · Fast travel</small><h2>Town map</h2><canvas id="atlas" width="832" height="528"></canvas><div id="dest"></div><p>Purple marks public interiors. Gold marks case houses. Your home is green. You are white. Tap any road or select a destination to fast travel. Ask residents about the missing bell at Lotus Pond, West End and North End.</p>')
- const g=$('atlas').getContext('2d')
- $('atlas').style.cursor='crosshair'
- $('atlas').onclick=e=>{const rect=$('atlas').getBoundingClientRect();panel.close();travel((e.clientX-rect.left)*416/rect.width-208,(e.clientY-rect.top)*264/rect.height-132)}
- g.scale(2,2);g.translate(208,132)
- const rect=(x,z,w,h,c)=>{g.fillStyle=c;g.fillRect(x-w/2,z-h/2,w,h)}
- rect(0,0,416,264,'#84a974')
- for(let x=-192;x<=192;x+=32)rect(x+16,0,6,264,'#445663')
- for(let z=-120;z<=120;z+=24)rect(0,z+3,416,6,'#445663')
- for(const l of d.lots)rect(l.x,l.z,6,5,l.tower?'#785049':'#f2d4a5')
- for(const p of d.parks)rect(p.x,p.z,19,9,'#238baa')
- const dest=(label,x,z,c)=>{
- rect(x,z,6,6,c);const b=document.createElement('button');b.textContent=label
- b.onclick=()=>{panel.close();travel(x,z)};$('dest').append(b)
- }
- d.houses.forEach(([x,z],i)=>dest(d.names[i],x,z+4,'#ffd035'))
- dest('Home',0,22,'#0b6944')
- for(const v of d.rides.slice(1))dest(v.label,v.x,v.z,'#c33530')
- dest('Lotus Pond',32,26,'#166c9a');dest('North End',0,-116,'#252833');dest('Market',64,3,'#252833');dest('West End',-160,3,'#252833');dest('South End',0,124,'#252833')
- for(const v of venues)dest(v.name,v.x,v.z+4.26,'#854182')
- if(d.area<0)rect(d.p.x,d.p.z,4,4,'white')
- if(d.partner?.[0]===-1)rect(d.partner[1],d.partner[2],4,4,'#fa6296')
+const MAP_HALF_X=208,MAP_HALF_Z=132,MAP_SCALE=3
+let mapPaper,waypoint=null,waypointRoom='',mapChoice=null,liveMap=null
+const clampMap=(v,limit)=>Math.max(-limit,Math.min(limit,v))
+function townPosition(d,area,x,z){
+ if(area===-1)return {x,z,inside:false}
+ const venue=venues.find(v=>v.id===area),at=venue?[venue.x,venue.z]:area===3?d.home:d.houses[area]
+ // Interiors use a local coordinate system. Mark the actual exterior door,
+ // never plot an interior's local x/z as a false town position.
+ return at?{x:at[0],z:at[1]+4.15,inside:true,area}:null
 }
-$('map').onclick=map;$('deduce').onclick=deduce
+function navState(d){
+ const player=townPosition(d,d.area,d.p.x,d.p.z)
+ const partner=Array.isArray(d.partner)&&d.partner.length>=4&&d.partner.slice(0,4).every(Number.isFinite)?townPosition(d,d.partner[0],d.partner[1],d.partner[2]):null
+ return {player,partner,heading:Number.isFinite(d.facing)?d.facing:0}
+}
+function readWaypoint(){
+ const id=room?room.code+':'+room.seat:''
+ if(waypointRoom!==id){
+ waypointRoom=id;waypoint=null
+ try{const w=JSON.parse(sessionStorage['waypoint:'+id]||'null')
+ if(w&&Number.isFinite(w.x)&&Number.isFinite(w.z)&&Math.abs(w.x)<=MAP_HALF_X&&Math.abs(w.z)<=MAP_HALF_Z&&typeof w.label==='string')waypoint={x:w.x,z:w.z,label:w.label.slice(0,100)}
+ }catch{}
+ }
+ return waypoint
+}
+function setWaypoint(w){
+ readWaypoint();waypoint=w?{x:clampMap(w.x,MAP_HALF_X),z:clampMap(w.z,MAP_HALF_Z),label:String(w.label).slice(0,100)}:null
+ try{if(waypoint)sessionStorage['waypoint:'+waypointRoom]=JSON.stringify(waypoint);else sessionStorage.removeItem('waypoint:'+waypointRoom)}catch{}
+ paintMiniMap()
+}
+function navigationPins(d,a){
+ const pins=[]
+ d.houses.forEach(([x,z],i)=>{
+ const spots=a.spots.filter(s=>Math.floor(s.id/4)===i),left=spots.filter(s=>!s.found).length
+ pins.push({id:'case-'+i,kind:left?'lead':'case',label:d.names[i],detail:left?left+' evidence locations left':spots.length?'Evidence complete':'Case location',x,z:z+4.15})
+ })
+ for(const v of venues)pins.push({id:'venue-'+v.id,kind:'venue',label:v.name,detail:'Public interior',x:v.x,z:v.z+4.26})
+ for(const t of a.interviews||[]){
+ if(!t.active||t.challenged)continue
+ const v=venues.find(v=>v.id===t.venue)
+ if(v)pins.push({id:'witness-'+t.id,kind:'witness',label:t.host+' · '+t.title,detail:v.name+(t.heard?' · Present evidence':' · Interview'),x:v.x,z:v.z+4.26})
+ }
+ pins.push({id:'home',kind:'home',label:'Home',detail:'Your house',x:d.home[0],z:d.home[1]+4.15})
+ for(const v of d.rides.slice(1))pins.push({id:'ride-'+v.label,kind:'vehicle',label:v.label,detail:'Your transport',x:v.x,z:v.z})
+ for(const [label,x,z] of [['Lotus Pond',32,26],['North End',0,-116],['Market',64,3],['West End',-160,3],['South End',0,124]])pins.push({id:'district-'+label,kind:'district',label,detail:'Town landmark',x,z})
+ return pins
+}
+function mapBackground(d){
+ if(mapPaper)return mapPaper
+ const canvas=document.createElement('canvas')
+ canvas.width=416*MAP_SCALE;canvas.height=264*MAP_SCALE
+ const g=canvas.getContext('2d')
+ g.scale(MAP_SCALE,MAP_SCALE);g.translate(MAP_HALF_X,MAP_HALF_Z)
+ const rect=(x,z,w,h,fill,stroke)=>{g.fillStyle=fill;g.fillRect(x-w/2,z-h/2,w,h);if(stroke){g.strokeStyle=stroke;g.lineWidth=.3;g.strokeRect(x-w/2,z-h/2,w,h)}}
+ rect(0,0,416,264,'#e6d4a8')
+ // Survey grid, not invented topography. All roads and lots are the actual
+ // world street blocks; ponds reflect garden() ellipse radii.
+ g.strokeStyle='#b8a777';g.lineWidth=.13;g.setLineDash([1.1,3.5])
+ for(let x=-192;x<=192;x+=32){g.beginPath();g.moveTo(x,-132);g.lineTo(x,132);g.stroke()}
+ for(let z=-120;z<=120;z+=24){g.beginPath();g.moveTo(-208,z);g.lineTo(208,z);g.stroke()}
+ g.setLineDash([])
+ for(const {x,z} of d.streets){
+ rect(x,z+3,32,6.4,'#a38c63');rect(x+16,z,6.4,24,'#a38c63')
+ }
+ for(const {x,z} of d.streets){
+ rect(x,z+3,32,4.8,'#f0e2bc');rect(x+16,z,4.8,24,'#f0e2bc')
+ }
+ for(const l of d.lots)rect(l.x,l.z,6.8,l.tower?7.36:5.4,l.tower?'#825f49':'#b99c73','#795d40')
+ for(const [x,z] of d.houses)rect(x,z,6.55,4.9,'#8d6b4b','#634b37')
+ for(const p of d.parks){
+ g.fillStyle='#c2b782';g.beginPath();g.ellipse(p.x,p.z,10.3,5.17,0,0,Math.PI*2);g.fill()
+ g.fillStyle='#86a29b';g.strokeStyle='#657e76';g.lineWidth=.35;g.beginPath();g.ellipse(p.x,p.z,9.7,4.75,0,0,Math.PI*2);g.fill();g.stroke()
+ g.strokeStyle='#b9cec0';g.lineWidth=.3
+ for(let k=-2;k<=2;k++){g.beginPath();g.moveTo(p.x-5,p.z+k*1.2);g.lineTo(p.x+5,p.z+k*1.2);g.stroke()}
+ }
+ // Actual district names from the original world. Stylized cartographic
+ // lettering only; no external or game reference map assets.
+ g.font='italic 4.5px Georgia,serif';g.textAlign='center';g.fillStyle='#6e573c'
+ for(const [name,x] of [['West End',-192],['Harbour',-128],['Old Town',-64],['Lantern Quay',0],['Market',64],['East Bank',128],['Orchard',192]])g.fillText(name,x,-106)
+ g.font='600 3.4px Georgia,serif';g.fillText('LOTUS POND',32,13)
+ g.strokeStyle='#766044';g.lineWidth=.5;g.strokeRect(-207,-131,414,262)
+ mapPaper=canvas;return canvas
+}
+function markMap(g,p,selected=false,size=3.2){
+ const color={lead:'#8d402c',case:'#785b38',witness:'#8d402c',venue:'#355d58',home:'#536844',vehicle:'#594b72',district:'#6b604b',player:'#19343b',partner:'#75366b',waypoint:'#963d2e'}[p.kind]||'#775c3e'
+ g.save();g.translate(p.x,p.z);g.fillStyle=color;g.strokeStyle='#f9edcc';g.lineWidth=.75
+ g.beginPath()
+ if(['lead','witness','waypoint'].includes(p.kind)){g.moveTo(0,-size-1);g.lineTo(size,0);g.lineTo(0,size+1);g.lineTo(-size,0);g.closePath()}
+ else if(p.kind==='vehicle'||p.kind==='venue'){g.rect(-size*.75,-size*.75,size*1.5,size*1.5)}
+ else{g.arc(0,0,size*.8,0,Math.PI*2)}
+ g.fill();g.stroke()
+ if(selected){g.strokeStyle='#63281e';g.lineWidth=.75;g.beginPath();g.arc(0,0,size+2,0,Math.PI*2);g.stroke()}
+ g.restore()
+}
+function drawMap(canvas,d,pins,choice=null){
+ const g=canvas.getContext('2d'),background=mapBackground(d),scale=canvas.width/416
+ g.setTransform(1,0,0,1,0,0);g.drawImage(background,0,0,canvas.width,canvas.height)
+ g.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2)
+ for(const p of pins)markMap(g,p,choice?.id===p.id, p.kind==='lead'||p.kind==='witness'?3.9:2.6)
+ const way=readWaypoint();if(way)markMap(g,{...way,kind:'waypoint'},true,4.8)
+ const {player,partner,heading}=navState(d)
+ if(!player)return
+ if(partner)markMap(g,{...partner,kind:'partner'},false,3.5)
+ if(player.inside)markMap(g,{...player,kind:'player'},false,3.9)
+ else{
+ g.save();g.translate(player.x,player.z);g.rotate(-heading);g.fillStyle='#183039';g.strokeStyle='#fff2cb';g.lineWidth=.8
+ g.beginPath();g.moveTo(0,4.6);g.lineTo(-3.2,-2.8);g.lineTo(0,-1.4);g.lineTo(3.2,-2.8);g.closePath();g.fill();g.stroke();g.restore()
+ }
+ if(choice&&!pins.some(p=>p.id===choice.id))markMap(g,{...choice,kind:'waypoint'},true,3.8)
+ // North is negative world z. This compass is geometry, not a copied icon.
+ g.save();g.translate(191,-110);g.fillStyle='#5e4936';g.strokeStyle='#5e4936';g.lineWidth=.55
+ g.beginPath();g.moveTo(0,-6);g.lineTo(-2.1,2);g.lineTo(0,.3);g.lineTo(2.1,2);g.closePath();g.fill()
+ g.font='600 4.1px Georgia,serif';g.textAlign='center';g.fillText('N',0,-8);g.fillText('S',0,7);g.restore()
+}
+function paintMiniMap(){
+ if(!room||document.hidden)return
+ if(panel.open){if(mode==='map')liveMap?.();return}
+ const canvas=$('minimap-canvas');if(!canvas)return
+ const d=mapData(),g=canvas.getContext('2d'),{player,partner,heading}=navState(d),background=mapBackground(d),w=canvas.width,h=canvas.height,span=72,scale=w/span
+ if(!player)return
+ g.setTransform(1,0,0,1,0,0);g.fillStyle='#e6d4a8';g.fillRect(0,0,w,h);g.save()
+ g.beginPath();g.arc(w/2,h/2,w/2,0,Math.PI*2);g.clip()
+ g.setTransform(scale,0,0,scale,w/2-player.x*scale,h/2-player.z*scale)
+ g.drawImage(background,-MAP_HALF_X,-MAP_HALF_Z,416,264)
+ for(const p of navigationPins(d,current()))if(Math.hypot(p.x-player.x,p.z-player.z)<span*.65&&p.kind!=='district')markMap(g,p,false,2)
+ if(partner&&Math.hypot(partner.x-player.x,partner.z-player.z)<span*.65)markMap(g,{...partner,kind:'partner'},false,2.8)
+ const way=readWaypoint()
+ if(way){
+ const dx=way.x-player.x,dz=way.z-player.z,dist=Math.hypot(dx,dz),f=dist>span*.42?span*.42/dist:1
+ markMap(g,{kind:'waypoint',x:player.x+dx*f,z:player.z+dz*f},true,2.6)
+ }
+ g.restore();g.setTransform(1,0,0,1,0,0);g.save();g.translate(w/2,h/2)
+ g.fillStyle='#19343b';g.strokeStyle='#fff2cb';g.lineWidth=1.8
+ if(player.inside){g.beginPath();g.arc(0,0,6,0,Math.PI*2);g.fill();g.stroke()}
+ else{g.rotate(-heading);g.beginPath();g.moveTo(0,10);g.lineTo(-7,-6);g.lineTo(0,-2);g.lineTo(7,-6);g.closePath();g.fill();g.stroke()}
+ g.restore();g.fillStyle='#6e4932';g.font='bold 17px Georgia,serif';g.textAlign='center';g.fillText('N',w/2,20)
+ $('waypoint-label').textContent=way?(Math.hypot(way.x-player.x,way.z-player.z)<5?'Waypoint nearby':'Waypoint · '+way.label):player.inside?'Inside · marker at entrance':'Town map'
+}
+function map(){
+ let d=mapData(),pins=navigationPins(d,current());let category='all',mapSig=''
+ const currentWaypoint=readWaypoint()
+ mapChoice=currentWaypoint?{...currentWaypoint,id:'waypoint-selection',kind:'point',detail:'Your waypoint'}:pins.find(p=>p.kind==='lead'||p.kind==='witness')||pins[0]
+ show('map','<small>Lantern Quay · Town survey</small><h2>Map & navigation</h2><div class="map-layout"><section class="map-sheet"><canvas id="atlas" width="1248" height="792" aria-label="Town map; north is up. Choose a destination from the list for keyboard access."></canvas><div class="map-key"><span><i class="key-lead"></i> Case lead / witness</span><span><i class="key-venue"></i> Interior</span><span><i class="key-player"></i> You</span><span><i class="key-partner"></i> Partner</span></div><p id="map-location"></p></section><aside class="map-aside"><h3>Destinations</h3><div id="map-filters" class="tools" aria-label="Map filters"></div><div id="dest" role="list"></div><section class="map-selected"><small>Selected destination</small><h3 id="map-choice"></h3><p id="map-detail"></p><div class="tools"><button id="map-waypoint">Set waypoint</button><button id="map-travel" class="hot">Fast travel</button></div><button id="map-clear">Clear waypoint</button></section></aside></div><p class="map-help">Choose a marked place or click the map to set a point. The waypoint guides direction on your mini-map; it is not a calculated road route.</p>')
+ const atlas=$('atlas');atlas.style.cursor='crosshair'
+ const visible=()=>pins.filter(p=>category==='all'||category==='leads'&&['lead','case','witness'].includes(p.kind)||category==='places'&&['venue','district','home'].includes(p.kind)||category==='transport'&&p.kind==='vehicle')
+ function refresh(){
+ const list=visible();drawMap(atlas,d,list,mapChoice)
+ $('map-choice').textContent=mapChoice?.label||'Select a destination'
+ $('map-detail').textContent=mapChoice?.detail||''
+ $('map-waypoint').disabled=!mapChoice;$('map-travel').disabled=!mapChoice
+ $('map-clear').disabled=!readWaypoint()
+ $('dest').replaceChildren()
+ for(const p of list){const b=document.createElement('button');b.textContent=p.label;b.title=p.detail;b.className='map-destination'+(mapChoice?.id===p.id?' active':'');b.setAttribute('aria-pressed',String(mapChoice?.id===p.id));b.onclick=()=>{mapChoice=p;refresh()};$('dest').append(b)}
+ for(const b of $('map-filters').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.category===category))
+ }
+ for(const [id,label] of [['all','All'],['leads','Case'],['places','Places'],['transport','Transport']]){
+ const b=document.createElement('button');b.textContent=label;b.dataset.category=id;b.onclick=()=>{category=id;refresh()};$('map-filters').append(b)}
+ function locationLine(){
+ const n=navState(d);$('map-location').textContent='You: '+(n.player.inside?'inside '+($('location').textContent||'building')+' (entrance marker)':'outdoors')+(n.partner?' · Partner '+(n.partner.inside?'inside a building (entrance marker)':'outdoors'):'')
+ }
+ liveMap=()=>{
+ if(!atlas.isConnected)return
+ const next=mapData(),nextPins=navigationPins(next,current()),sig=JSON.stringify([next.area,next.p.x,next.p.z,next.facing,next.partner,nextPins.map(p=>[p.id,p.x,p.z,p.detail])])
+ if(sig===mapSig)return
+ mapSig=sig;d=next
+ const listChanged=JSON.stringify(pins)!==JSON.stringify(nextPins);pins=nextPins
+ if(mapChoice)mapChoice=pins.find(p=>p.id===mapChoice.id)||mapChoice
+ if(listChanged)refresh();else drawMap(atlas,d,visible(),mapChoice)
+ locationLine()
+ }
+ locationLine()
+ atlas.onclick=e=>{
+ const rect=atlas.getBoundingClientRect(),x=clampMap((e.clientX-rect.left)*416/rect.width-208,208),z=clampMap((e.clientY-rect.top)*264/rect.height-132,132)
+ const close=visible().map(p=>({p,d:Math.hypot(p.x-x,p.z-z)})).sort((a,b)=>a.d-b.d)[0]
+ mapChoice=close&&close.d<6?close.p:{id:'map-point',kind:'point',label:'Map point',detail:'Selected town coordinate',x,z};refresh()
+ }
+ $('map-waypoint').onclick=()=>{if(mapChoice){setWaypoint(mapChoice);panel.close();tell('Waypoint set · '+mapChoice.label)}}
+ $('map-clear').onclick=()=>{setWaypoint(null);refresh()}
+ $('map-travel').onclick=()=>{if(mapChoice){const {x,z}=mapChoice;panel.close();const ok=travel(x,z);if(ok===false)tell('No clear route to that point. Try a marked destination.')}}
+ refresh()
+}
+$('map').onclick=map;$('minimap-open').onclick=map;$('deduce').onclick=deduce
 $('radio').onclick=()=>{tune();tell('Lantern Quay FM · Tap Radio to toggle')}
 
 function quit(){if(room?.solo&&!(room.pages.length===4&&current().answers))sessionStorage['resume'+room.id]=sessionStorage.quay;sessionStorage.removeItem('quay');location.reload()}
@@ -214,6 +371,7 @@ function objective(r){
  lead?'Investigate '+place(r.id,lead.id):!r.solo&&!r.online?'Invite your partner':r.otherLeft?'Partner gathering evidence · compare notes':'All evidence filed · build your theory'
  if($('objective').textContent!==text)$('objective').textContent=text
  $('objective').title='Open case brief: '+text
+ $('objective').setAttribute('aria-label',text+' · Open case brief')
  const progress=found+'/'+a.spots.length+' evidence'+(r.solo?'':r.online?' · Partner '+r.otherLeft+' left':' · Duo seat not joined')
  if($('caseprogress').textContent!==progress)$('caseprogress').textContent=progress
  $('objective').onclick=()=>{tab=0;query='';filter='All';journal()}
@@ -252,7 +410,7 @@ function receive(r){
  sessionStorage.quay=JSON.stringify({key:r.key,code:r.code})
  document.body.className='playing';panel.close()
  $('code').hidden=r.solo;$('code').textContent='Room '+r.code
-}
+ }
  $('meta').textContent=r.title+' · '+r.pages.length+'/4'
  $('counts').textContent=(r.avatar?'Century':'Punno')+' · '+r.role+(r.solo?'':!r.online?' · Waiting for partner':' · Partner '+(r.partner?.[0]>=0?(r.partner[0]===3?'at Home':'in '+(venues[r.partner[0]-4]?.name||place(r.id,r.partner[0]*4)).split(' · ')[0]):'outside'))
  objective(r)
@@ -430,7 +588,7 @@ function journal(){
  page+=witnessCards(a,true)
  page+='<h3>Suspect tracker</h3><p>Tap a name to cycle Open → Suspect → Cleared. These are your notes, not verified outcomes.</p><div class="tools">'+r.cast.map(x=>btn(x+' · '+['Open','Suspect','Cleared'][data.ranks[x]||0],()=>{data.ranks[x]=((data.ranks[x]||0)+1)%3;save();journal()},data.ranks[x]===1?'active':'')).join('')+'</div>'
  }
- if(tab===4)page='<h3>Private scratchpad</h3><textarea id="pad" rows="5" placeholder="Write a timeline or a theory…"></textarea><small id="saved">Saved in this tab</small><h3>Case notes</h3><p id="messages"></p><form id="post"><input required maxlength="500" aria-label="Note" placeholder="Share a deduction"><button>Post note</button></form>'
+ if(tab===4)page='<h3>Private scratchpad</h3><textarea id="pad" rows="5" placeholder="Write a timeline or a theory…"></textarea><small id="saved">Saved in this browser</small><h3>Case notes</h3><p id="messages"></p><form id="post"><input required maxlength="500" aria-label="Note" placeholder="Share a deduction"><button>Post note</button></form>'
  if(tab===5)page='<h3>Case timeline</h3><p>Earlier acts and confirmed deductions stay here when a new act opens.</p>'+r.pages.map((p,i)=>'<details class="timeline" '+(i===r.pages.length-1?'open':'')+'><summary><span>Act '+(i+1)+'</span> '+escapeText(p.name)+(p.answers?' · Confirmed':' · Active')+'</summary><p class="scene-text">'+escapeText(p.scene)+'</p><p>'+p.spots.filter(s=>s.found).flatMap(s=>s.lines).map(escapeText).join('<br>')+'</p><p class="rule">'+escapeText(p.proof||'Investigation active')+'</p>'+witnessCards(p,false)+'</details>').join('')+'<h3>The missing bell</h3>'+Object.entries(districts).map(([id,t])=>'<p>'+(JSON.parse(sessionStorage['bell'+r.code]||'[]').includes(+id)?'✓ '+t.join(' — '):'○ Interview a resident at '+t[0])+'</p>').join('')
  const scroll=mode==='journal'&&$('bookbody')?$('bookbody').scrollTop:0
  show('journal','<section class="book"><header class="bookhead"><div><small>Lantern Quay / Case 0'+(r.id+1)+'</small><h2>'+r.title+'</h2></div><div>'+done+'/'+a.spots.length+' clues · '+(r.points+extra)+' pts<br><progress max="'+a.spots.length+'" value="'+done+'"></progress></div></header><div class="tabs">'+sections.map((x,i)=>btn(x+(i===3?' '+catalog.filter(c=>collected(c.id)).length+'/100':''),()=>go(i),i===tab?'active':'')).join('')+'</div><div id="bookbody">'+page+'</div><footer>'+btn('Map',map)+btn('‹',()=>go((tab+5)%6))+btn('›',()=>go((tab+1)%6))+btn(a.answers?'Resolution':'Deduce',deduce,'hot')+'</footer></section>')
@@ -470,6 +628,7 @@ $('journal').onclick=()=>{fx('paper');journal()}
 start(send,inspect,interact)
 const resume=safeResume(sessionStorage.quay)
 if(resume)send('join',resume);else{if(sessionStorage.quay)storageNotice('Saved case pointer is damaged. Data was not erased.');send('menu')}
+setInterval(paintMiniMap,400)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{/* local save still works online */})
 
 const graphics=lighting()
