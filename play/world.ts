@@ -1024,9 +1024,10 @@ function murderSigns(){
  for(const m of eligibleMurderMarkers(state.story,area,state.seat,state.solo)){
   const box=m.witness?murderGeometry?.personBoxes.get(m.person):murderGeometry?.propBoxes.get(m.recordId)
   if(!box)continue
-  const c=box.getCenter(new T.Vector3()),y=box.max.y+(m.witness?.38:.78),label=(m.resource.collected?'✓ ':'◆ ')+m.resource.title
+  const c=box.getCenter(new T.Vector3()),y=box.max.y+(m.witness?.38:.78),label=m.witness?'Talk · '+m.resource.title:m.resource.collected?'Review source':'Examine '+m.shape
   const payload={recordId:m.recordId,area,...(m.witness?{person:m.person}:{marker:m.marker})}
   murderMarker(m.anchor,{x:c.x,y,z:c.z},label,()=>handle('murder-examine',payload),m.witness?'chat':'object',!!m.resource.collected,box)
+  markers.at(-1).quiet=!m.witness
  }
  const child=murderParentChild(area)
  if(child!==null)murderMarker(childDoorAnchor,{x:6.65,z:childDoorAnchor.z,y:2.57},state.story.locations.find(l=>l.area===child)?.title||'Side room',()=>enter(child),'door')
@@ -1329,6 +1330,7 @@ function loop(now){
  if(Math.abs(v.x)>1.12||Math.abs(v.y)>1.12){item.node.hidden=true;continue}
  item.node.style.left=(v.x+1)*50+'%';item.node.style.top=(1-v.y)*50+'%'
  const d=item.ref?.label?vehicleDistance(p.x,p.z,bodyFor(item.ref))+.7:Math.hypot(p.x-item.x,p.z-item.z)
+ if(item.quiet&&d>2.1)item.node.hidden=true
  if(compactLabels)compactLabels.push({item,d,x:(1+v.x)*innerWidth*.5,y:(1-v.y)*innerHeight*.5})
  if(!item.node.disabled&&d<1.75&&(!near||d<near.dist))near={...item,dist:d}
  }

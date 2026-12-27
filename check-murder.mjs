@@ -19,8 +19,8 @@ const hidden=(room,i,solo)=>{
  const body=JSON.stringify(room.story);for(const k of ['"solution"','"detailAnswer"','"alternatives"','"reconstruction"'])yes(!body.includes(k))
  yes(!room.pages[0].answers);if(!room.story.closed)yes(!room.story.resolution&&!room.story.debrief)
  const v=room.story;for(const r of v.records)if(!solo&&r.seat!==i)yes(r.shared)
- for(const r of v.inspections)if(!solo)eq(r.seat,i)
- for(const r of v.resources)if(!solo&&r.seat!==i)yes(r.shared)
+ for(const r of v.inspections)yes(c.records.some(e=>e.id===r.id&&e.text===r.text))
+ eq(v.resources.length,c.records.length);for(const r of v.resources)yes(!r.text)
  for(const r of v.records)yes(c.records.some(x=>x.id===r.id&&x.text===r.text))
 }
 const scene=e=>({recordId:e.id,area:c.locations.find(l=>l.id===e.location).area,...(Number.isInteger(e.marker)?{marker:e.marker}:{person:e.person})});
@@ -54,7 +54,7 @@ for(const solo of [true,false])for(const variant of [0,1]){
  // Both genuine alternative routes solve without any optional alibi chain or all objects.
  const needed=[...new Set(Object.values(chosen).flat())];yes(needed.length<c.records.length);
  for(const id of needed){const e=c.records.find(x=>x.id===id),a=solo?u:e.seat===0?u:v,other=e.seat===0?v:u;await rec(a,id,solo?0:e.seat);
-  if(!solo){const unseen=await get(other);yes(!unseen.story.records.some(x=>x.id===id));yes(!unseen.story.inspections.some(x=>x.id===id));yes(!unseen.story.resources.some(x=>x.id===id));await err(other,'murder-share',{recordId:id});
+  if(!solo){const unseen=await get(other);yes(!unseen.story.records.some(x=>x.id===id));yes(!unseen.story.inspections.some(x=>x.id===id));yes(!unseen.story.resources.some(x=>x.id===id));eq((await run(other,'murder-share',{recordId:id})).version,partner.version);
    if(id==='office_audit'){await err(u,'murder-connect',{conclusionId:'presence',recordIds:chosen.presence});}
    const shared=await run(a,'murder-share',{recordId:id});yes(shared.story.records.find(x=>x.id===id).shared);const seen=await get(other);yes(seen.story.records.find(x=>x.id===id).shared);eq(seen.story.records.find(x=>x.id===id).text,e.text);eq((await run(a,'murder-share',{recordId:id})).version,shared.version);hidden(seen,1-e.seat,false);}
  }

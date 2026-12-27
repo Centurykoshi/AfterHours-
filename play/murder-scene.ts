@@ -32,7 +32,7 @@ export function eligibleMurderMarkers(story,area,seat,solo){
  const loc=story.locations.find(l=>l.area===area&&l.id===locationIds[area]);if(!loc)return []
  const out=[]
  for(const r of story.resources){
-  if(r.location!==loc.id||!solo&&r.seat!==seat||typeof r.id!=='string'||typeof r.title!=='string')continue
+  if(r.location!==loc.id||typeof r.id!=='string'||typeof r.title!=='string')continue
   if(r.kind==='testimony'){
    const p=sceneWitnesses(area).find(p=>p.person===r.person);if(!p)continue
    out.push({resource:r,...p,area,recordId:r.id,witness:true})

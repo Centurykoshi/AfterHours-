@@ -12,7 +12,7 @@ const murderInitial=()=>({examined:{},records:{},shared:[],inferences:{},votes:[
 const murderRecord=id=>typeof id==='string'&&murderCase.records.find(x=>x.id===id)
 const murderRelation=id=>typeof id==='string'&&murderCase.conclusions.find(x=>x.id===id)
 const murderHas=(o,k)=>Object.hasOwn(o,k)
-const murderOwn=(r,i,e)=>r.solo||e.seat===i
+const murderOwn=(r,i,e)=>!!e&&(i===0||i===1&&r.keys.length===2)
 const murderSeen=(r,i,e)=>murderOwn(r,i,e)||r.storyState.shared.includes(e.id)
 const murderCommon=(r,e)=>murderHas(r.storyState.records,e.id)&&(r.solo||r.storyState.shared.includes(e.id))
 const murderSameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x))
@@ -39,7 +39,7 @@ function applyMurderAction(r,i,m){
  const s=r.storyState,changed={changed:true},unchanged={changed:false},bad=error=>({error}),award=n=>{r.points=(r.points||0)+n};
  if(r.solved)return unchanged;
  if(m.type==='murder-examine'||m.type==='murder-record'||m.type==='murder-share'){
-  const e=murderRecord(m.recordId);if(!e||!murderOwn(r,i,e))return bad('This source is not available to your investigation role.');
+  const e=murderRecord(m.recordId);if(!e||!murderOwn(r,i,e))return bad('Unknown source or detective.');
   if(m.type==='murder-examine'){
    // Match the real authored scene and physical marker/person. The local world
    // controller separately checks actual approach distance and accessible path;

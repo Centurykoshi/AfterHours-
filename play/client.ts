@@ -1,3 +1,4 @@
+import {profile,fieldBook} from './field.js'
 import {announce,recordedLine,voiceButton,stopRecording} from './recordings.js'
 import {setupCall} from './call.js'
 import {durableSession as sessionStorage, safeResume, storageNotice} from './local-storage.js'
@@ -212,7 +213,10 @@ function tell(text){
  clearTimeout(timer);$('toast').textContent=text
  timer=setTimeout(()=>$('toast').textContent='',4500)
 }
+let clearBench=null
+function closeBench(){clearBench?.();clearBench=null}
 function show(kind,html){
+ closeBench()
  stopReading();stopRecording()
  if(kind!==mode&&kind!=='field-note'&&kind!=='speech')fx('paper')
  if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}
@@ -226,7 +230,7 @@ function show(kind,html){
  panel.scrollTop=0
 }
 $('close').onclick=()=>panel.close()
-panel.onclose=()=>{if(!panel.open){stopReading();stopRecording(true);mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
+panel.onclose=()=>{if(!panel.open){closeBench();stopReading();stopRecording(true);mode='';if(storyReconstruction){storyReconstruction.destroy();storyReconstruction=null}}}
 panel.onclick=e=>{if(e.target===panel&&e.clientX<panel.getBoundingClientRect().left)panel.close()}
 // Every authored case is available independently. Solved markers are history, not admission.
 const unlocked=i=>Number.isInteger(i)&&i>=0&&i<$('cases').length
@@ -327,8 +331,23 @@ function showInterviewEvidence(id){
  talk(t.host+' · Cross-check the statement',t.claim+'<br><br>'+(options.length?'Which acquired record directly corrects this statement?':'Find and file evidence first, then return to the witness.'),options.concat([['Back to interview',()=>showInterview(t)],['Review journal',journal]]))
 }
 
+async function workSurface(request){
+ const origin=room
+ show('field-lab','<section id="bench"><p>Opening field kit…</p></section>')
+ const host=$('bench')
+ const alive=()=>host.isConnected&&panel.open&&storySame(origin)&&origin.caseEpoch===room.caseEpoch
+ const read=()=>{if(alive())return send('murder-examine',request)}
+ try{
+  const {bench}=await import('./bench.js')
+  if(alive())clearBench=bench(host,origin,request.recordId,read)
+ }catch{
+  if(!alive())return
+  host.innerHTML='<p>3D close-up unavailable on this device.</p><button>Inspect written source</button>'
+  host.querySelector('button').onclick=read
+ }
+}
 function interact(kind,r){
- if(kind==='murder-examine'){if(room?.story&&r?.recordId)return send('murder-examine',r);return}
+ if(kind==='murder-examine'){if(room?.story&&r?.recordId)return profile(r.recordId)?workSurface(r):send('murder-examine',r);return}
 
  if(kind==='parkFirst'){tell('Park your vehicle safely before travelling.');return}
  if(kind==='travelBlocked'){tell('No clear destination nearby. Try a different entrance or street.');return}
@@ -1068,8 +1087,8 @@ async function openStoryReconstruction(r,c){
 function storyInspectionFromReceipt(origin,payload,id){
  if(!origin?.story||!payload?.story||payload.type!=='room'||!storySame(origin)||payload.code!==origin.code||payload.key!==origin.key||payload.seat!==origin.seat||payload.story.version!==origin.story.version)return null
  const e=payload.story.inspections.find(e=>e.id===id),record=payload.story.records.find(e=>e.id===id)
- if(e&&(origin.solo||e.seat===origin.seat))return {source:e,review:false}
- if(record&&(origin.solo||record.seat===origin.seat||record.shared))return {source:record,review:true}
+ if(e)return {source:e,review:false}
+ if(record)return {source:record,review:true}
  return null
 }
 function openStoryInspection(origin,payload,id){
@@ -1162,10 +1181,22 @@ function murderJournal(){
  const plan=storyPlan(r)
  const primary=()=>plan.action==='Copy room code'?$('code').click():go(plan.section)
  page='<small class="field-role">Active murder investigation · '+esc(r.role)+'</small><h2>'+esc(s.title)+'</h2><p class="scene-text">'+esc(s.brief)+'</p><section class="next-lead"><small>Investigation objective</small><h3>'+esc(plan.label)+'</h3><p>'+esc('Explore the known scene, examine sources and compare actual records, not guesses.')+'</p><div class="tools">'+btn(plan.action,primary,'hot')+(plan.explore&&plan.section!=='Places'?btn('Explore known locations',()=>go('Places')):'')+btn('Free field hint',pocketHint)+btn('Continue investigating',()=>panel.close())+'</div></section>'
+ page+='<section class="story-hint"><b>At the scene</b><p>Enter the cinema, then take the side door into the office. Walk close to furniture or tap an object. Check the grain, seals and edges. Tools are optional.</p>'+btn('Visit cinema',()=>storyGo(r,'office'))+'</section>'
  page+='<section class="story-case-summary"><h3>Victim</h3><strong>'+esc(s.victim.name)+'</strong><p>'+esc(s.victim.role)+'</p><h3>Your investigation</h3><p>'+s.records.length+' recorded sources · '+formed.size+' established findings'+(r.solo?'':' · New records are shared automatically.')+'</p><div class="tools">'+btn('Open evidence',()=>go('Evidence'))+btn('People of interest',()=>go('People'))+btn('Locations',()=>go('Places'))+'</div></section>'
  }
  if(storySection==='Evidence'){
  page=search+'<p class="story-hint">Only sources filed in your case are shown as evidence. An interview is a claim, not proof by itself.</p>'
+ for(const [key,entry] of Object.entries(fieldBook(r)) as any){
+  const info=profile(key)
+  if(!info||!Array.isArray(entry.notes)||(!entry.notes.length&&!entry.photo))continue
+  const photo=typeof entry.photo==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.photo)?'<img class="lab-photo" alt="Scene photograph" src="'+entry.photo+'">':''
+  const share=!r.solo&&entry.notes.length?btn('Copy observations to shared notes',async()=>{
+   if(!storySame(r))return
+   const ok=await send('note',{text:(info.name+' · '+entry.notes.join(' / ')).slice(0,380),noteId:crypto.randomUUID()})
+   if(ok)tell('Observations shared in Notes.')
+  }):''
+  page+='<details class="story-hint"><summary>Field notes · '+esc(info.name)+'</summary>'+photo+entry.notes.map(n=>'<p>'+esc(n)+'</p>').join('')+share+'</details>'
+ }
  if(typeof tutorialActive==='function'&&tutorialActive(r)&&s.records.length){tutorialOpenedJournal(r);page+='<section class="coach-inline"><div><small>Investigation guide</small><strong>Review your acquired record</strong><p>Choose Pin or Mark reviewed on a recorded source.</p></div>'+btn('Skip guide',()=>tutorialStop(r,'skipped'))+'</section>'}
  page+='<div class="cards">'
  for(const e of [...s.records].sort((a,b)=>Number(store.pins.includes(b.id))-Number(store.pins.includes(a.id))||(a.foundAt||0)-(b.foundAt||0))){
