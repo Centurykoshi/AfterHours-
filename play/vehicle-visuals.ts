@@ -138,6 +138,21 @@ function bikeModel(color,night){
  box(body,-.963,.865,0,.055,.108,.157,tailRed)
  box(body,-.992,.755,0,.035,.13,.24,chrome).rotation.z=-.25
  box(body,-1.010,.754,0,.016,.059,.13,trimDark).rotation.z=-.25
+ // Leather panniers, latches, shocks and amber indicators flank the rear wheel.
+ for(const side of [-1,1]){
+  const bag=group(body,-.68,0,side*.3)
+  loft(bag,[[-.27,.58,.76,.078],[-.21,.52,.84,.125],[.16,.52,.86,.125],[.23,.59,.78,.09]],'#57392d')
+  box(bag,-.01,.808,0,.49,.066,.259,'#946445')
+  box(bag,-.277,.678,0,.022,.19,.051,leather)
+  box(bag,-.29,.716,0,.024,.055,.076,'#e0bd7b')
+  rod(body,[-.93,.875,0],[-.97,.89,side*.30],.017,chrome)
+  ball(body,-.974,.89,side*.3,.05,.047,.065,'!#ffad42')
+  rod(body,[-.86,.48,side*.142],[-.59,.93,side*.14],.041,chrome)
+  for(let j=0;j<6;j++)cyl(body,-.76+j*.025,.65+j*.042,side*.142,.063,.022,trimDark).rotation.z=-.54
+  mergeStatic(bag)
+ }
+ box(body,-.98,.875,0,.046,.10,.206,'#922534')
+ box(g,-1.009,.875,0,.02,.074,.174,'!#ff5b43').name='brake'
  mergeStatic(body);mergeStatic(fork)
  return g
 }
@@ -204,6 +219,28 @@ function carModel(color,own,variant,night){
   box(b,1.96,.644,s*.80,.12,.075,.10,night?'!#f2ad57':'#e8aa64')
  }
  if(own){for(const s of [-1,1])box(b,1.29,1.009,s*.23,.47,.017,.075,roofColor).rotation.z=-.025;box(b,-.25,roofY+.131,0,.33,.09,.98,trimDark);for(const s of [-1,1])box(b,-.25,roofY+.207,s*.27,.29,.103,.46,s>0?'!#ee6947':'!#68bbff')}
+ if(own){
+  // Inset rear panel, chrome strip, double exhausts and split lenses.
+  loft(b,[[-2.095,.55,.84,.72],[-1.99,.50,.92,.86],[-1.86,.53,.938,.882]],color)
+  box(b,-2.10,.89,0,.05,.035,1.52,chrome)
+  box(b,-2.11,.789,0,.032,.137,.82,trimDark)
+  box(b,-2.132,.789,0,.025,.058,.173,'#eaca86')
+  box(b,-1.406,1.042,0,.028,.034,1.6,chrome)
+  for(const side of [-1,1]){
+   const z=side*.57
+   box(b,-2.135,.788,z,.02,.124,.236,'#9f2530')
+   box(b,-2.137,.79,side*.74,.024,.124,.078,'!#f4ad4f')
+   box(b,-2.13,.628,side*.44,.028,.046,.15,chrome)
+   cyl(b,-2.02,.339,z,.077,.20,steel,12).rotation.z=pi/2
+   cyl(b,-2.125,.339,z,.051,.018,rubber,12).rotation.z=pi/2
+   rod(b,[-1.95,.94,side*.63],[-1.42,1.014,side*.69],.015,chrome)
+   box(b,-1.71,.989,side*.19,.43,.015,.07,roofColor).rotation.z=.087
+  }
+  const brake=group(g,0,0,0,'brake')
+  for(const side of [-1,1])box(brake,-2.15,.792,side*.57,.018,.096,.21,'!#ff5433')
+  box(brake,-1.398,1.087,0,.025,.042,.43,'!#ff5433')
+  mergeStatic(brake)
+ }
  if(estate)for(const s of [-1,1])rod(b,[roofBack+.17,roofY+.126,s*.59],[roofFront-.12,roofY+.126,s*.59],.037,trimDark)
  if(coupe){box(b,-1.71,1.077,0,.24,.07,1.68,trimDark)}
  mergeStatic(b)
@@ -212,7 +249,7 @@ function carModel(color,own,variant,night){
 function instantiate(key,create){
  if(!templates.has(key))templates.set(key,create())
  const g=templates.get(key).clone(true);g.userData.wheels=[];g.userData.steering=[]
- g.traverse(o=>{if(o.name.startsWith('wheel-'))g.userData.wheels.push(o);if(o.name.startsWith('steer-front-'))g.userData.steering.push(o)})
+ g.traverse(o=>{if(o.name==="brake"){g.userData.brake=o;o.visible=false}if(o.name.startsWith('wheel-'))g.userData.wheels.push(o);if(o.name.startsWith('steer-front-'))g.userData.steering.push(o)})
  return g
 }
 export function createCarVisual(color,own,variant,night){return instantiate(`car/${color}/${own}/${variant}/${night}`,()=>carModel(color,own,variant,night))}
@@ -225,6 +262,6 @@ export function createBikeVisual(color,night){
   mark.scale.y=.004
   return mark
  })
- root.userData={frame,contacts,wheels:frame.userData.wheels,steering:frame.userData.steering}
+ root.userData={frame,contacts,brake:frame.userData.brake,wheels:frame.userData.wheels,steering:frame.userData.steering}
  return root
 }

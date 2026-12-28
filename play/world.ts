@@ -26,15 +26,48 @@ const forward=new T.Vector3(-right.z,0,right.x)
 const canvas=el('world') as HTMLCanvasElement
 const eyes=new T.PerspectiveCamera(72,1,.055,110)
 let first=false,yaw=0,pitch=-.13,headTurn=0,drag=null
-export const firstPerson=()=>first
+const chase=new T.PerspectiveCamera(58,1,.08,115)
+let raised=false,orbit=0,lift=0,headingLag=NaN,boom=0,steering=0,braking=false
+const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a))
+export const firstPerson=()=>!ride&&first
+export const cameraLabel=()=>ride?(raised?'Close chase camera':'High chase camera'):(first?'Switch to third-person view':'Switch to first-person view')
+function cameraControls(){
+ canvas.style.touchAction=first||ride?'none':''
+ canvas.style.cursor=first||ride?'grab':''
+ canvas.dataset.view=ride?(raised?'high-chase':'chase'):first?'first':'third'
+}
+function followVehicle(p,t){
+ const bike=ride===2,heading=actor.body.rotation.y
+ if(!Number.isFinite(headingLag))headingLag=heading
+ const delta=wrapAngle(heading-headingLag)
+ headingLag=heading-T.MathUtils.clamp(delta*(1-t),-.31,.31)
+ if(!drag){headTurn*=1-t;orbit*=1-t}
+ lift+=(Number(raised)-lift)*t
+ const portrait=chase.aspect<.85
+ const distance=(bike?4.65:6.35)+(portrait?.7:0)+lift*2.6+Math.min(1,speedNow/18)*.85
+ const angle=headingLag+headTurn,s=Math.sin(angle),c=Math.cos(angle)
+ // Shorten against solid street geometry. Lift above the roof in narrow alleys.
+ let clear=distance
+ const minArm=bike?2.05:2.85
+ for(let d=minArm;d<distance;d+=.34){
+  if(!stand(p.x-s*d,p.z-c*d,false,.27)){clear=Math.max(minArm,d-.4);break}
+ }
+ boom=boom?Math.min(clear,boom+(clear-boom)*t):clear
+ const height=(bike?2.62:3.05)+lift*2.75+orbit+(distance-boom)*.49
+ chase.position.set(p.x-s*boom,height,p.z-c*boom)
+ const ahead=(bike?1.65:2.1)+lift*.7
+ chase.lookAt(p.x+s*ahead,(bike?1.07:.84)-(portrait?.60:0),p.z+c*ahead)
+ chase.updateMatrixWorld()
+}
 export function switchView(){
  if(!state||paused()||vehiclePending)return
+ if(ride){
+  endLook();raised=!raised;headTurn=orbit=0;cameraControls();dirty=true;return
+ }
  clearInput()
  first=!first
  yaw=actor.body.rotation.y;pitch=-.13;headTurn=0
- canvas.style.touchAction=first?'none':''
- canvas.style.cursor=first?'grab':''
- canvas.dataset.view=first?'first':'third'
+ cameraControls()
  resize();follow(1)
 }
 const output=renderer(canvas,scene,camera)
@@ -264,6 +297,7 @@ function room(i){
 function detective(girl){
  maker=actors
  const coat=girl?'#ec9a23':'#21627a',skin=girl?'#cd8057':'#aa6041',hair=girl?'#4e262a':'#292434'
+ let head,helmet
  const limbs=[]
  const body=local(0,0,0,()=>{
  shade(0,0,.57,.39,'#725442')
@@ -285,6 +319,7 @@ function detective(girl){
  for(let y of [.72,1.05,1.18])ball(.07,y,.388,.035,.035,.04,choc)
  cyl(0,1.37,0,.354,.21,girl?red:cream)
  box(-.17,1.19,.35,.143,.44,.08,girl?red:cream).rotation.z=-.28
+ head=local(0,0,0,()=>{
  ball(0,1.82,.035,.47,.523,.442,skin,1)
  ball(0,1.98,-.104,.51,.49,.467,hair,1)
  for(let s of [-1,1]){
@@ -297,15 +332,27 @@ function detective(girl){
  ball(-.14,2.17,.3,.36,.171,.17,hair,1).rotation.z=.23
  ball(0,2.29,-.45,.28,.26,.31,hair,1)
  cyl(0,2.28,-.42,.282,.08,red)
- box(.409,.822,.151,.21,.42,.42,timber)
+
  }else{
  cyl(0,2.21,0,.64,.089,navy,16);cyl(0,2.391,0,.473,.37,navy,12,.88);cyl(0,2.31,0,.482,.106,brass)
  ball(0,1.61,.313,.298,.13,.131,hair)
  }
  })
+ if(girl)box(.409,.822,.151,.21,.42,.42,timber)
+ helmet=local(0,0,0,()=>{
+  ball(0,1.95,-.03,.543,.545,.548,navy,2)
+  cyl(0,1.89,-.03,.548,.08,cream,20)
+  ball(0,1.91,.216,.52,.27,.414,'#243f50',2)
+  ball(0,1.985,.239,.496,.11,.398,'#7193a0',1)
+  cyl(0,1.64,0,.468,.194,navy,18,.91)
+  box(0,1.83,-.566,.193,.053,.028,red)
+  for(const s of [-1,1])ball(s*.517,1.89,.045,.053,.086,.085,brass)
+ })
+ helmet.visible=false
+ })
  const shadow=body.children[0],rig=new T.Group()
  rig.add(...body.children.slice(1));body.add(rig)
- return {body,limbs,shadow,rig}
+ return {body,limbs,shadow,rig,head,helmet}
 }
 const people=[detective(true),detective(false)]
 let me=0,state=null,partner=null,send,inspect,actor=people[0],moving=false
@@ -351,12 +398,13 @@ for(let i=-6;i<=6;i++)for(let j=-5;j<=5;j++){
  lots.push({x:X,z:Z,k:k*3+s+1,tower:(i||j!==1)&&(k+s)%4===0})
  }
  locals.push({x:x+3,z:z-.4,base:x+3,k,name:residents[k%residents.length],kind:'person'})
- pets.push({x:x-3,z:z+7,base:x-3,k,name:animalNames[k%8],kind:k%2?'cat':'dog'})
+ pets.push({x:x-3,z:z+9,base:x-3,k,name:animalNames[k%8],kind:k%2?'cat':'dog'})
  pebbles.push({x:x+2,z:z+4,dx:0,dz:0})
  if(i%3===0&&j%2!==0)traffic.push({x,z:z+3,k})
 }
 const neighbours=locals.filter(r=>r.k%3!==0).map(r=>({...r,kind:'person',name:residents[(r.k+4)%14],x:r.base-4,base:r.base-4,friend:r}))
-const movingObjects=[...locals,...pets,...neighbours,...pebbles,...traffic,...rides.slice(1)]
+const pedestrians=[...locals,...pets,...neighbours]
+const movingObjects=[...pedestrians,...pebbles,...traffic,...rides.slice(1)]
 const dynamic=new T.Group()
 actors.add(dynamic)
 const silver='#cccebf',rubber='#1e2430'
@@ -852,6 +900,7 @@ function groundBike(o,r,dt){
 }
 function seatRider(person,bike){
  const rig=person.rig,frame=bike?.userData?.frame
+ person.head.visible=!bike;person.helmet.visible=!!bike
  person.shadow.visible=!bike
  if(!bike){rig.position.set(0,0,0);rig.rotation.set(0,0,0);return}
  const lean=frame?.rotation.x||0,pitch=frame?.rotation.z||0
@@ -864,7 +913,11 @@ function seatRider(person,bike){
 function ridePose(id){
  if(ride!==id)fx(id===2?'bike':id?'start':ride===2?'stand':'park')
  seatRider(actor,id===2?rides[2].obj:null)
+ if(ride!==id){
+  endLook();raised=false;headingLag=NaN;boom=lift=orbit=steering=0;braking=false
+ }
  ride=id
+ cameraControls()
  headTurn=0;yaw=actor.body.rotation.y
  actor.limbs.forEach((limb,i)=>limb.rotation.x=ride===2?(i===0||i===2?-.74:-1.05):0)
  actor.body.visible=!isCar(ride);actor.body.scale.setScalar(ride===2?.83:1)
@@ -881,7 +934,7 @@ function applyAuthoritativePosition(r){
   ridePose(0)
   if(Array.isArray(position)&&position.length>=4){
    if(area!==position[0])enter(position[0],true)
-   actor.body.position.set(position[1],0,position[2]);actor.body.rotation.y=position[3]
+   actor.body.position.set(position[1],0,position[2]);actor.body.rotation.y=position[3];yaw=position[3]
   }
   stopMotion()
  }
@@ -1016,11 +1069,15 @@ function updateTown(dt,now){
  }else if(vehicle)o.rotation.y=r.angle-pi/2
  else o.rotation.y=0
  if(o.userData.wheels){
- const velocity=vehicle?(r===rides[ride]?speedNow:0):d>3.9?4.6:0
+ const driving=r===rides[ride]
+ const velocity=vehicle?(driving?vx*Math.sin(r.angle)+vz*Math.cos(r.angle):0):d>3.9?4.6:0
+ if(o.userData.brake)o.userData.brake.visible=driving&&braking
  if(r===rides[2])y=groundBike(o,r,dt)
  else for(const wheel of o.userData.wheels)wheel.rotation.z-=velocity*dt/.431
  if(isCar(r.id)){
- o.rotation.z=r===rides[ride]?bump*.44:0
+ for(const pivot of o.userData.steering||[])pivot.rotation.y=driving?steering*.44:0
+ o.rotation.x=driving?steering*velocity*.003:0
+ o.rotation.z=driving?bump*.32+(braking?-.033:0):0
  if(!shared()&&r.id===1&&damage&&!o.userData.damaged){o.traverse(part=>{if(part.name==='windshield')part.visible=false});o.userData.damaged=true}
  }
  }
@@ -1238,14 +1295,14 @@ window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
 function endLook(){
  if(drag&&canvas.hasPointerCapture(drag.id))canvas.releasePointerCapture(drag.id)
  drag=null
- canvas.style.cursor=first?'grab':''
+ canvas.style.cursor=first||ride?'grab':''
 }
-const clearInput=()=>{endLook();keys.clear();releaseStick();vx=vz=0;speedNow=0;goal=null;path=[];auto=null}
+const clearInput=()=>{endLook();steering=0;braking=false;keys.clear();releaseStick();vx=vz=0;speedNow=0;goal=null;path=[];auto=null}
 window.addEventListener('blur',clearInput)
 window.addEventListener('after-hours-chat-focus',clearInput)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput()})
 canvas.onpointerdown=e=>{
- if(!first)return pickGround(e)
+ if(!first&&!ride)return pickGround(e)
  if(paused()||drag||e.button!==0)return
  drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}
  canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing'
@@ -1258,7 +1315,9 @@ canvas.onpointermove=e=>{
  const rate=e.pointerType==='touch'?.006:.004
  if(ride)headTurn=T.MathUtils.clamp(headTurn-dx*rate,-1.65,1.65)
  else yaw-=dx*rate
- pitch=T.MathUtils.clamp(pitch-dy*rate,-1.28,1.08);dirty=true
+ if(ride)orbit=T.MathUtils.clamp(orbit+dy*rate*2,-.68,2)
+ else pitch=T.MathUtils.clamp(pitch-dy*rate,-1.28,1.08)
+ dirty=true
 }
 canvas.onpointerup=e=>{
  if(drag?.id!==e.pointerId)return
@@ -1287,17 +1346,18 @@ function resize(){
  if(ride)width*=1.32
  width*=area>=0?Math.max(zoom,(handheld()?14.8:16.6)/width):zoom
  camera.left=-width/2;camera.right=width/2;camera.top=width/2/aspect;camera.bottom=-camera.top;camera.updateProjectionMatrix()
+ chase.aspect=aspect;chase.fov=(aspect<.85?74:58)*Math.sqrt(zoom);chase.updateProjectionMatrix()
  eyes.aspect=aspect;eyes.fov=(aspect<.85?84:72)*Math.sqrt(zoom);eyes.updateProjectionMatrix()
  output.fit();dirty=true
 }
 function aspectOffset(){return innerWidth<730&&innerHeight>innerWidth?7.2:-.4}
 function follow(t){
  const p=actor.body.position
- if(first){
-  if(ride&&!drag&&Math.abs(headTurn)>.001){headTurn*=1-t;dirty=true}
-  const heading=ride?actor.body.rotation.y+headTurn:yaw
-  if(!ride&&!goal)actor.body.rotation.y=yaw
-  eyes.position.set(p.x,ride===2?1.88:ride?1.42:1.68,p.z)
+ if(ride)followVehicle(p,t)
+ else if(first){
+  const heading=yaw
+  if(!goal)actor.body.rotation.y=yaw
+  eyes.position.set(p.x,1.68,p.z)
   eyes.rotation.set(pitch,heading+pi,0,'YXZ')
   eyes.updateMatrixWorld()
  }
@@ -1360,22 +1420,31 @@ function loop(now){
  let a=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+stick[0]
  let b=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+stick[1]
  let dx=right.x*a+forward.x*b,dz=right.z*a+forward.z*b,speed=(keys.has('shift')||Math.hypot(...stick)>.94?7.7:5.1)*dt/ticks
- if(first){
-  if(!ride){
+ if(first&&!ride){
    const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'))
    if(turn){yaw-=turn*dt/ticks*2.3;dirty=true}
    a-=turn
-  }
-  const angle=ride?actor.body.rotation.y:yaw
+  const angle=yaw
   dx=-Math.cos(angle)*a-Math.sin(angle)*b
   dz=Math.sin(angle)*a-Math.cos(angle)*b
+ }
+ if(ride&&!goal){
+  const sub=dt/ticks,heading=actor.body.rotation.y
+  const signed=vx*Math.sin(heading)+vz*Math.cos(heading)
+  const throttle=T.MathUtils.clamp(-b,-1,1)
+  steering+=(T.MathUtils.clamp(-a,-1,1)-steering)*(1-Math.exp(-sub*10))
+  braking=Math.abs(signed)>.5&&signed*throttle<-.05
+  if(ride===2){
+   const direction=heading+steering*.77*(signed<-.2?-1:1)
+   dx=Math.sin(direction)*throttle;dz=Math.cos(direction)*throttle
+  }
  }
  if(ride===2&&!goal){
   const yaw=actor.body.rotation.y,prior=vx*Math.sin(yaw)+vz*Math.cos(yaw)
   const next=bikeStep(p.x,p.z,yaw,prior,dx,dz,dt/ticks,(x,z,h)=>{
    if(!drivingClear(x,z,h))return false
    const shape=vehicleBody(x,z,h-pi/2,true),before=vehicleBody(p.x,p.z,yaw-pi/2,true)
-   for(const list of [locals,neighbours,pets])for(const person of list){
+   for(const person of pedestrians){
     if(Math.abs(person.x-x)>3||Math.abs(person.z-z)>3)continue
     const gap=vehicleDistance(person.x,person.z,shape)
     if(gap<.35&&gap<vehicleDistance(person.x,person.z,before)-1e-6)return false
@@ -1389,24 +1458,28 @@ function loop(now){
   continue
  }
  if(ride&&!goal){
- const sub=dt/ticks,cap=isCar(ride)?19:14,mag=Math.max(1,Math.hypot(dx,dz))
- if(first){
-  const h=actor.body.rotation.y-a*sub*2.05*(b>0?-1:1)
-  if(drivingClear(p.x,p.z,h))actor.body.rotation.y=h
-  dx=-Math.sin(actor.body.rotation.y)*b;dz=-Math.cos(actor.body.rotation.y)*b
- }
- const t=1-Math.exp(-sub*((a||b)?4:6))
- vx+=(dx*cap/mag-vx)*t;vz+=(dz*cap/mag-vz)*t
- speedNow=Math.hypot(vx,vz)
- if(speedNow>.12){
- const desired=Math.atan2(vx,vz),priorYaw=actor.body.rotation.y
- const yaw=priorYaw+Math.atan2(Math.sin(desired-priorYaw),Math.cos(desired-priorYaw))*(1-Math.exp(-sub*12))
- if(!first&&drivingClear(p.x,p.z,yaw))actor.body.rotation.y=yaw
- const collision=[...locals,...neighbours,...pets].some(r=>Math.hypot(r.x-p.x-vx*sub,r.z-p.z-vz*sub)<(r.kind?1.35:2.8)&&Math.hypot(r.x-p.x,r.z-p.z)>Math.hypot(r.x-p.x-vx*sub,r.z-p.z-vz*sub))
+ const sub=dt/ticks,angle=actor.body.rotation.y
+ const prior=vx*Math.sin(angle)+vz*Math.cos(angle)
+ const throttle=T.MathUtils.clamp(-b,-1,1)
+ const desired=throttle*(throttle<0?6:19)
+ const accel=braking?23:throttle?10:7
+ const speed=prior+T.MathUtils.clamp(desired-prior,-accel*sub,accel*sub)
+ const turn=steering*T.MathUtils.clamp(speed/4,-1,1)*(2.24-.052*Math.abs(speed))
+ if(turn&&drivingClear(p.x,p.z,angle+turn*sub))actor.body.rotation.y=angle+turn*sub
+ vx=Math.sin(actor.body.rotation.y)*speed;vz=Math.cos(actor.body.rotation.y)*speed
+ speedNow=Math.abs(speed)
+ if(speedNow>.012){
+ const before=vehicleBody(p.x,p.z,angle-pi/2)
+ const after=vehicleBody(p.x+vx*sub,p.z+vz*sub,actor.body.rotation.y-pi/2)
+ const collision=pedestrians.some(r=>{
+  if(Math.abs(r.x-p.x)>3.5||Math.abs(r.z-p.z)>3.5)return false
+  const gap=vehicleDistance(r.x,r.z,after)
+  return gap<(r.kind==='person'?.34:.28)&&gap<vehicleDistance(r.x,r.z,before)-1e-6
+ })
  if(!collision){
  if(drivingClear(p.x+vx*sub,p.z,actor.body.rotation.y))p.x+=vx*sub;else{impact(Math.abs(vx));vx*=-.28}
  if(drivingClear(p.x,p.z+vz*sub,actor.body.rotation.y))p.z+=vz*sub;else{impact(Math.abs(vz));vz*=-.28}
- }else{vx*=-.17;vz*=-.17}
+ }else{vx=vz=speedNow=0;actor.body.rotation.y=angle;braking=true}
  }
  continue
  }
@@ -1462,15 +1535,10 @@ function loop(now){
  follow(1-Math.exp(-dt*7))
  if(!dirty)return
  dirty=false
- const view=first?eyes:camera
- const hull=first&&ride?rides[ride].obj:null
- const visibleBefore=actor.body.visible,hullVisible=hull?.visible
- if(first)actor.body.visible=false
- if(hull)hull.visible=false
- try{output.paint(stage,actors,view)}finally{
-  actor.body.visible=visibleBefore
-  if(hull)hull.visible=hullVisible
- }
+ const view=ride?chase:first?eyes:camera
+ const visibleBefore=actor.body.visible
+ if(first&&!ride)actor.body.visible=false
+ try{output.paint(stage,actors,view)}finally{actor.body.visible=visibleBefore}
  near=null
  const compactLabels=state&&handheld()&&area===-1?[]:null
  if(state)for(const item of markers){

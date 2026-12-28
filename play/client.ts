@@ -9,7 +9,7 @@ import {createRoomText,mountRoomText} from './room-text.js'
 import {makePendingSeatClaims} from './pending-seat-claim.mjs'
 import {venues} from './venues.js'
 import {fx,tune,readAloud,stopReading} from './audio.js'
-import {lighting,repair,start,update,place,mapData,travel,life,watchScene,switchView,firstPerson} from './world.js'
+import {lighting,repair,start,update,place,mapData,travel,life,watchScene,switchView,firstPerson,cameraLabel} from './world.js'
 const $=(s:string)=>document.getElementById(s) as any
 const panel=$('panel'),current=()=>room.pages.at(-1)
 let room,avatar=0,timer,pending=null,mode='',busy=false,transportMode='local',pollBusy=false,onlineFailed=false,onlineLast=0,moveSeq=-1
@@ -772,7 +772,7 @@ async function chooseInvestigation(){
 }
 
 $('leave').onclick=()=>{
- show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-camera">Switch to '+(firstPerson()?'third':'first')+'-person view · C</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
+ show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-camera">'+cameraLabel()+' · C</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
  for(const action of ['radio','zoom'])$('menu-'+action).onclick=()=>{panel.close();$(action).click()}
  if(mapData().ride){
   const horn=document.createElement('button');horn.textContent='Sound horn · H'
