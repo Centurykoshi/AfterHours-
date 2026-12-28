@@ -23,8 +23,10 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  // authored in town coordinates, so cull around the transformed sphere.
  const point=new T.Vector3(),vtx=new T.Vector3(),n=new T.Vector3(),color=new T.Color()
  let verts=new Float64Array(3072)
- const render=(root,pixels,zbuf,w,h,matrix,scale,cx,cy)=>{
- const view=cam.getWorldDirection(new T.Vector3())
+ const clip=new Float64Array(12)
+ const render=(root,pixels,zbuf,w,h,matrix,scale,cx,cy,eye=null)=>{
+ const focal=eye?h*.5*eye.projectionMatrix.elements[5]:0
+ const view=(eye||cam).getWorldDirection(new T.Vector3())
  root.updateMatrixWorld(true)
  root.traverseVisible(obj=>{
  if(!obj.isMesh)return
@@ -33,10 +35,16 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  if(!geo.boundingSphere)geo.computeBoundingSphere()
  point.copy(geo.boundingSphere.center).applyMatrix4(world)
  const reach=geo.boundingSphere.radius*obj.matrixWorld.getMaxScaleOnAxis()*scale
- if(Math.abs(cx+point.x*scale-w/2)>w/2+reach||Math.abs(cy-point.y*scale-h/2)>h/2+reach)return
+ if(eye){
+  const radius=reach/scale
+  if(point.z-radius>=-eye.near||point.z+radius< -eye.far||
+    Math.abs(point.x)>radius+(radius-point.z)*w/(2*focal)||
+    Math.abs(point.y)>radius+(radius-point.z)*h/(2*focal))return
+ }else if(Math.abs(cx+point.x*scale-w/2)>w/2+reach||Math.abs(cy-point.y*scale-h/2)>h/2+reach)return
  if(verts.length<attr.count*3)verts=new Float64Array(attr.count*3)
  for(let i=0,k=0;i<attr.count;i++){
   vtx.fromBufferAttribute(attr,i).applyMatrix4(world)
+  if(eye){verts[k++]=vtx.x;verts[k++]=vtx.y;verts[k++]=-vtx.z;continue}
   verts[k++]=cx+vtx.x*scale;verts[k++]=cy-vtx.y*scale;verts[k++]=vtx.z
  }
  const c=obj.material.color,profile=on()?obj.material.userData.profile:0
@@ -44,7 +52,30 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  const normalMat=new T.Matrix3().getNormalMatrix(obj.matrixWorld)
  for(let i=0;i<count;i+=3){
  const i0=3*(idx?idx[i]:i),i1=3*(idx?idx[i+1]:i+1),i2=3*(idx?idx[i+2]:i+2)
- const x=verts[i0],y=verts[i0+1],z=verts[i0+2],x2=verts[i1],y2=verts[i1+1],z2=verts[i1+2],x3=verts[i2],y3=verts[i2+1],z3=verts[i2+2]
+ // Clip triangles against the eye plane before dividing by depth.
+ // A crossing triangle may become a quad. Rasterize its two fan triangles.
+ let countOut=3
+ if(eye){
+  countOut=0
+  let prev=i2
+  for(let m=0;m<3;m++){
+   const next=m===0?i0:m===1?i1:i2,z0=verts[prev+2],z1=verts[next+2]
+   if((z0>=eye.near)!==(z1>=eye.near)){
+    const t=(eye.near-z0)/(z1-z0),j=countOut++*3
+    clip[j]=cx+focal*(verts[prev]+t*(verts[next]-verts[prev]))/eye.near
+    clip[j+1]=cy-focal*(verts[prev+1]+t*(verts[next+1]-verts[prev+1]))/eye.near
+    clip[j+2]=1/eye.near
+   }
+   if(z1>=eye.near){
+    const j=countOut++*3
+    clip[j]=cx+focal*verts[next]/z1;clip[j+1]=cy-focal*verts[next+1]/z1;clip[j+2]=1/z1
+   }
+   prev=next
+  }
+ }
+ for(let fan=1;fan<countOut-1;fan++){
+ const src=eye?clip:verts,j0=eye?0:i0,j1=eye?fan*3:i1,j2=eye?j1+3:i2
+ const x=src[j0],y=src[j0+1],z=src[j0+2],x2=src[j1],y2=src[j1+1],z2=src[j1+2],x3=src[j2],y3=src[j2+1],z3=src[j2+2]
  const a=x2-x,b=y2-y,d=x3-x,e=y3-y,det=a*e-b*d
  if(Math.abs(det)<.0001||Math.max(x,x2,x3)<0||Math.min(x,x2,x3)>=w||Math.max(y,y2,y3)<0||Math.min(y,y2,y3)>=h)continue
  n.fromBufferAttribute(geo.attributes.normal,idx?idx[i]:i).applyMatrix3(normalMat).normalize()
@@ -58,15 +89,27 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  const s=((X-x)*e-(Y-y)*d)/det,v=((Y-y)*a-(X-x)*b)/det
  if(s<-.00001||v<-.00001||s+v>1.00001)continue
  const j=Y*w+X,D=z+s*(z2-z)+v*(z3-z)
- if(D<zbuf[j])continue
+ if(D<zbuf[j]||(eye&&D<1/eye.far))continue
  zbuf[j]=D;const m=j*4;pixels[m]=rr;pixels[m+1]=gg;pixels[m+2]=bb;pixels[m+3]=profile===.25?64:profile===.65?166:255
+ }
  }
  }
  })
  }
  const rot=new T.Matrix4()
+ let eyeImage,eyeDepth
  let temp,cache,buf,bg,zbg,lastX,lastY
- return {settings,fit(){const ratio=Math.min(1,Math.sqrt(420000/(innerWidth*innerHeight)));canvas.width=Math.round(innerWidth*ratio);canvas.height=Math.round(innerHeight*ratio);env=null},paint(stage,actors){
+ return {settings,fit(){const ratio=Math.min(1,Math.sqrt(420000/(innerWidth*innerHeight)));canvas.width=Math.round(innerWidth*ratio);canvas.height=Math.round(innerHeight*ratio);env=null},paint(stage,actors,view=cam){
+ if(view!==cam){
+  const w=canvas.width,h=canvas.height
+  if(eyeImage?.width!==w||eyeImage?.height!==h){
+   eyeImage=ctx.createImageData(w,h);eyeDepth=new Float32Array(w*h)
+  }
+  new Uint32Array(eyeImage.data.buffer).fill(0xffb99876);eyeDepth.fill(0)
+  for(const root of [stage,actors])render(root,eyeImage.data,eyeDepth,w,h,view.matrixWorldInverse,1,w/2,h/2,view)
+  for(let i=3;i<eyeImage.data.length;i+=4)eyeImage.data[i]=255
+  ctx.putImageData(eyeImage,0,0);return
+ }
  const w=canvas.width,h=canvas.height,p=w/(cam.right-cam.left)
  cam.updateMatrixWorld();rot.copy(cam.matrixWorldInverse).setPosition(0,0,0)
  const tx=cam.matrixWorldInverse.elements[12],ty=cam.matrixWorldInverse.elements[13]

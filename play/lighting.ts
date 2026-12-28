@@ -148,7 +148,9 @@ export function pipeline(r,scene,cam,gl,settings){
  ao.setSize(Math.ceil(w*factor),Math.ceil(h*factor))
  uniforms.pixel.value.set(1/w,1/h);uniforms.aoPixel.value.set(1/ao.width,1/ao.height)
  }
- function paint(){
+ function paint(stage,actors,view=cam){
+ // The depth reconstruction below is orthographic only.
+ if(view.isPerspectiveCamera){r.setRenderTarget(null);r.render(scene,view);return}
  if(failed||settings.compare||settings.mode==='off'||(!settings.ao&&!settings.sss))return reset()
  try{
  strengths.value=settings.sss

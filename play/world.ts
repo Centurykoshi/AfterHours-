@@ -20,9 +20,23 @@ const headlights=new T.SpotLight('#ffe2aa',0,12,.43,.65,1.6)
  scene.add(headlights,headlights.target)
  scene.add(sun.target,actors,sun,new T.HemisphereLight('#fff6f4','#b9a3b2',1.7))
 camera.position.set(9,31,40);camera.lookAt(0,0,0)
+const overhead=camera
 const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion)
 const forward=new T.Vector3(-right.z,0,right.x)
 const canvas=el('world') as HTMLCanvasElement
+const eyes=new T.PerspectiveCamera(72,1,.055,110)
+let first=false,yaw=0,pitch=-.13,headTurn=0,drag=null
+export const firstPerson=()=>first
+export function switchView(){
+ if(!state||paused()||vehiclePending)return
+ clearInput()
+ first=!first
+ yaw=actor.body.rotation.y;pitch=-.13;headTurn=0
+ canvas.style.touchAction=first?'none':''
+ canvas.style.cursor=first?'grab':''
+ canvas.dataset.view=first?'first':'third'
+ resize();follow(1)
+}
 const output=renderer(canvas,scene,camera)
 let stage,maker
 const pi=Math.PI
@@ -851,6 +865,7 @@ function ridePose(id){
  if(ride!==id)fx(id===2?'bike':id?'start':ride===2?'stand':'park')
  seatRider(actor,id===2?rides[2].obj:null)
  ride=id
+ headTurn=0;yaw=actor.body.rotation.y
  actor.limbs.forEach((limb,i)=>limb.rotation.x=ride===2?(i===0||i===2?-.74:-1.05):0)
  actor.body.visible=!isCar(ride);actor.body.scale.setScalar(ride===2?.83:1)
  actor.body.position.y=ride===2?.45:0
@@ -1168,6 +1183,7 @@ function enter(n,resuming=false){
  else room(n)
  batch()
  actor.body.rotation.y=murder&&murderChildParent(old)===n?-pi/2:area<0?.18:pi
+ yaw=actor.body.rotation.y;headTurn=0;pitch=-.13
  goal=null;path=[];auto=null;keys.clear();stick=[0,0]
  el('location').textContent=n<0?'Lantern Quay':n>=4?venues[n-4].name:n===3?'Home':murder?murderRoomName(n):names[state?.id??0][n]
  signs();areaSerial++;resize();follow(1);dirty=true
@@ -1211,6 +1227,7 @@ window.addEventListener('keydown',e=>{
  if(paused()||!state||vehiclePending||e.target.matches('input,textarea,select')||e.target.closest?.('#room-chat-drawer,[contenteditable=true]'))return
  const k=e.key.toLowerCase()
  if(['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s','shift'].includes(k)){keys.add(k);e.preventDefault()}
+ if(k==='c'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();switchView()}
  if(k==='e'&&!e.repeat)interact()
  if(k==='m')el('map').click()
  if(k==='r'&&!e.repeat)tune()
@@ -1218,11 +1235,40 @@ window.addEventListener('keydown',e=>{
  if(k==='j')el('journal').click()
 })
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
-const clearInput=()=>{keys.clear();releaseStick();vx=vz=0;speedNow=0;goal=null;path=[];auto=null}
+function endLook(){
+ if(drag&&canvas.hasPointerCapture(drag.id))canvas.releasePointerCapture(drag.id)
+ drag=null
+ canvas.style.cursor=first?'grab':''
+}
+const clearInput=()=>{endLook();keys.clear();releaseStick();vx=vz=0;speedNow=0;goal=null;path=[];auto=null}
 window.addEventListener('blur',clearInput)
 window.addEventListener('after-hours-chat-focus',clearInput)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput()})
 canvas.onpointerdown=e=>{
+ if(!first)return pickGround(e)
+ if(paused()||drag||e.button!==0)return
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}
+ canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing'
+}
+canvas.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId||paused())return
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+ if(!drag.moved&&Math.hypot(dx,dy)<4)return
+ drag.moved=true;drag.x=e.clientX;drag.y=e.clientY
+ const rate=e.pointerType==='touch'?.006:.004
+ if(ride)headTurn=T.MathUtils.clamp(headTurn-dx*rate,-1.65,1.65)
+ else yaw-=dx*rate
+ pitch=T.MathUtils.clamp(pitch-dy*rate,-1.28,1.08);dirty=true
+}
+canvas.onpointerup=e=>{
+ if(drag?.id!==e.pointerId)return
+ const tap=!drag.moved
+ endLook()
+ if(tap&&!ride)pickGround(e)
+}
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(e.pointerId===drag?.id)endLook()}
+function pickGround(e){
+ const camera=first?eyes:overhead
  if(!state||paused())return
  const ray=new T.Raycaster()
  if(isMurderCase()&&murderHasScene(area)){
@@ -1230,7 +1276,7 @@ canvas.onpointerdown=e=>{
   stage.updateMatrixWorld(true);const hit=ray.intersectObject(stage,true)[0],eligible=markers.filter(m=>m.murderExpected===area&&m.pickBox).map(m=>({box:m.pickBox,action:m.action}))
   const picked=murderPickBox(ray.ray,eligible,hit?.distance??Infinity);if(picked){picked.action();return}
  }else ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera)
- ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),pointer)
+ if(first||!ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),pointer))return
  go(pointer.x,pointer.z)
 }
 function resize(){
@@ -1241,11 +1287,20 @@ function resize(){
  if(ride)width*=1.32
  width*=area>=0?Math.max(zoom,(handheld()?14.8:16.6)/width):zoom
  camera.left=-width/2;camera.right=width/2;camera.top=width/2/aspect;camera.bottom=-camera.top;camera.updateProjectionMatrix()
+ eyes.aspect=aspect;eyes.fov=(aspect<.85?84:72)*Math.sqrt(zoom);eyes.updateProjectionMatrix()
  output.fit();dirty=true
 }
 function aspectOffset(){return innerWidth<730&&innerHeight>innerWidth?7.2:-.4}
 function follow(t){
  const p=actor.body.position
+ if(first){
+  if(ride&&!drag&&Math.abs(headTurn)>.001){headTurn*=1-t;dirty=true}
+  const heading=ride?actor.body.rotation.y+headTurn:yaw
+  if(!ride&&!goal)actor.body.rotation.y=yaw
+  eyes.position.set(p.x,ride===2?1.88:ride?1.42:1.68,p.z)
+  eyes.rotation.set(pitch,heading+pi,0,'YXZ')
+  eyes.updateMatrixWorld()
+ }
  if(!state)target.set(0,0,aspectOffset())
  else if(area>=0)target.set(0,0,-.55)
  else target.set(p.x,0,p.z-1.4)
@@ -1305,6 +1360,16 @@ function loop(now){
  let a=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+stick[0]
  let b=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+stick[1]
  let dx=right.x*a+forward.x*b,dz=right.z*a+forward.z*b,speed=(keys.has('shift')||Math.hypot(...stick)>.94?7.7:5.1)*dt/ticks
+ if(first){
+  if(!ride){
+   const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'))
+   if(turn){yaw-=turn*dt/ticks*2.3;dirty=true}
+   a-=turn
+  }
+  const angle=ride?actor.body.rotation.y:yaw
+  dx=-Math.cos(angle)*a-Math.sin(angle)*b
+  dz=Math.sin(angle)*a-Math.cos(angle)*b
+ }
  if(ride===2&&!goal){
   const yaw=actor.body.rotation.y,prior=vx*Math.sin(yaw)+vz*Math.cos(yaw)
   const next=bikeStep(p.x,p.z,yaw,prior,dx,dz,dt/ticks,(x,z,h)=>{
@@ -1325,13 +1390,18 @@ function loop(now){
  }
  if(ride&&!goal){
  const sub=dt/ticks,cap=isCar(ride)?19:14,mag=Math.max(1,Math.hypot(dx,dz))
+ if(first){
+  const h=actor.body.rotation.y-a*sub*2.05*(b>0?-1:1)
+  if(drivingClear(p.x,p.z,h))actor.body.rotation.y=h
+  dx=-Math.sin(actor.body.rotation.y)*b;dz=-Math.cos(actor.body.rotation.y)*b
+ }
  const t=1-Math.exp(-sub*((a||b)?4:6))
  vx+=(dx*cap/mag-vx)*t;vz+=(dz*cap/mag-vz)*t
  speedNow=Math.hypot(vx,vz)
  if(speedNow>.12){
  const desired=Math.atan2(vx,vz),priorYaw=actor.body.rotation.y
  const yaw=priorYaw+Math.atan2(Math.sin(desired-priorYaw),Math.cos(desired-priorYaw))*(1-Math.exp(-sub*12))
- if(drivingClear(p.x,p.z,yaw))actor.body.rotation.y=yaw
+ if(!first&&drivingClear(p.x,p.z,yaw))actor.body.rotation.y=yaw
  const collision=[...locals,...neighbours,...pets].some(r=>Math.hypot(r.x-p.x-vx*sub,r.z-p.z-vz*sub)<(r.kind?1.35:2.8)&&Math.hypot(r.x-p.x,r.z-p.z)>Math.hypot(r.x-p.x-vx*sub,r.z-p.z-vz*sub))
  if(!collision){
  if(drivingClear(p.x+vx*sub,p.z,actor.body.rotation.y))p.x+=vx*sub;else{impact(Math.abs(vx));vx*=-.28}
@@ -1353,7 +1423,7 @@ function loop(now){
  if(canWalk(p.x,p.z+dz))p.z+=dz
  const walked=Math.hypot(p.x-oldX,p.z-oldZ)
  if(walked<.0001){if(moving){walk(actor,0,0);moving=false;dirty=true}if(goal){goal=null;auto=null;path=[]}continue}
- const turn=Math.atan2(dx,dz)-actor.body.rotation.y;actor.body.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt/ticks*16)
+ const turn=Math.atan2(dx,dz)-actor.body.rotation.y;if(!first||goal)actor.body.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt/ticks*16)
  fx("step",area>=0,keys.has('shift')||Math.hypot(...stick)>.94);steps+=walked*2.6;walk(actor,steps,1);moving=true;dirty=true
  }else if(moving){walk(actor,0,0);moving=false;dirty=true}
  if(goal&&Math.hypot(goal.x-p.x,goal.z-p.z)<.025){
@@ -1391,7 +1461,16 @@ function loop(now){
  tickWatch(now)
  follow(1-Math.exp(-dt*7))
  if(!dirty)return
- dirty=false;output.paint(stage,actors)
+ dirty=false
+ const view=first?eyes:camera
+ const hull=first&&ride?rides[ride].obj:null
+ const visibleBefore=actor.body.visible,hullVisible=hull?.visible
+ if(first)actor.body.visible=false
+ if(hull)hull.visible=false
+ try{output.paint(stage,actors,view)}finally{
+  actor.body.visible=visibleBefore
+  if(hull)hull.visible=hullVisible
+ }
  near=null
  const compactLabels=state&&handheld()&&area===-1?[]:null
  if(state)for(const item of markers){
@@ -1408,12 +1487,16 @@ function loop(now){
  }
  item.node.hidden=!!ride||item.ref&&dist(item.x,item.z)>(item.ref.kind?7.5:13)
  if(item.node.hidden)continue
- const v=item.visual?new T.Vector3(item.visual.x,item.visual.y,item.visual.z).project(camera):new T.Vector3(item.x,item.y,item.z).project(camera)
- if(Math.abs(v.x)>1.12||Math.abs(v.y)>1.12){item.node.hidden=true;continue}
+ const v=item.visual?new T.Vector3(item.visual.x,item.visual.y,item.visual.z).project(view):new T.Vector3(item.x,item.y,item.z).project(view)
+ const outside=(first&&(v.z< -1||v.z>1))||Math.abs(v.x)>1.12||Math.abs(v.y)>1.12
+ if(outside){
+  item.node.hidden=true
+  if(!first)continue
+ }
  item.node.style.left=(v.x+1)*50+'%';item.node.style.top=(1-v.y)*50+'%'
  const d=item.ref?.label?vehicleDistance(p.x,p.z,bodyFor(item.ref))+.7:Math.hypot(p.x-item.x,p.z-item.z)
  if(item.quiet&&d>2.1)item.node.hidden=true
- if(compactLabels)compactLabels.push({item,d,x:(1+v.x)*innerWidth*.5,y:(1-v.y)*innerHeight*.5})
+ if(!outside&&compactLabels)compactLabels.push({item,d,x:(1+v.x)*innerWidth*.5,y:(1-v.y)*innerHeight*.5})
  if(!item.node.disabled&&d<1.75&&(!near||d<near.dist))near={...item,dist:d}
  }
  if(compactLabels){
