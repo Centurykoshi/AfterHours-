@@ -359,8 +359,11 @@ async function flushDesk(){
    if(JSON.stringify(q[item.recordId])===JSON.stringify(item)){
     delete q[item.recordId];sessionStorage[queueKey(r)]=JSON.stringify(q)
    }
-   receive(reply);notifyPartner()
-  }else tell('Field note pending. Reopen the current scene.')
+   connection(true);receive(reply);notifyPartner()
+  }else{
+   tell('Field note pending. Reopen the current scene.')
+   return
+  }
  }catch{connection(false)}
  finally{flushing=false}
  if(room&&room.story&&!room.solo&&Object.keys(pendingDesk(room)).length){
@@ -818,6 +821,7 @@ async function send(type,props={},rawResponse=false){
  const silent=['sync','walk'].includes(type)
  if(!silent&&busy)return rawResponse?{type:'error',message:'Wait for current action'}:false
  const msg={type,index:(room?.pages.length||0)-1,...room&&{code:room.code,key:room.key,...(room.caseEpoch?{caseEpoch:room.caseEpoch}:{}),version:room.version},...props}
+ if(room?.fieldRev&&silent){msg.fieldRev=room.fieldRev;msg.caseEpoch=room.caseEpoch||0}
  if(transportMode==='online'&&type==='walk'){if(room)onlineTransport.queueWalk({...msg,moveSeq:++moveSeq});return true}
  if(transportMode==='online'&&['vehicle-enter','vehicle-exit'].includes(type)){onlineTransport.reset();msg.moveSeq=++moveSeq}
  if(!silent){busy=true;setLobbyBusy(true)}
@@ -931,7 +935,8 @@ function receive(r,freshClaim=false){
   writeCasePref('caseIndex',r.id)
  }
  const old=room,prev=old&&current(),wasResume=!old&&!freshClaim&&!!activePointer()
- const fieldChanged=!r.solo&&r.story&&JSON.stringify(old?.field)!==JSON.stringify(r.field)
+ if(!switched&&old&&r.fieldRev&&old.fieldRev===r.fieldRev&&!r.field)r.field=old.field
+ const fieldChanged=!r.solo&&r.story&&(!old||switched||old.fieldRev!==r.fieldRev)
  const boardChanged=!r.solo&&JSON.stringify(old?.board)!==JSON.stringify(r.board)
  if(switched||!old)threadStart=''
  room=r
@@ -1077,7 +1082,7 @@ function notes(){if($('messages'))$('messages').textContent=room.notes.join('\n'
 // answer key, unfiled inspection text, or another seat's private draft.
 let storyMenuIndex=-1,storySection='Case',storyScope='',storyQuery='',storySelectedConclusion='',storyRecordSelection=[],storyVoteDraft={},storyReconstruction=null
 const storyKey=r=>'quay.story-ui:'+r.code+':'+r.seat+':'+r.story.version
-const storySame=r=>room?.code===r.code&&room?.seat===r.seat&&room?.story?.version===r.story.version
+const storySame=r=>room?.code===r.code&&room?.seat===r.seat&&room?.caseEpoch===r.caseEpoch&&room?.story?.version===r.story.version
 const storyLocation=(r,id)=>r.story.locations.find(l=>l.id===id)
 function storyDestination(r,l){
  if(!l)return null

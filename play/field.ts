@@ -32,6 +32,7 @@ const cache=new Map()
 export function fieldBook(r){
  const k=fieldKey(r)
  if(!cache.has(k)){
+  if(cache.size>=6)cache.delete(cache.keys().next().value)
   let book={}
   try{const v=JSON.parse(localStorage.getItem(k));if(v&&typeof v==='object'&&!Array.isArray(v))book=v}catch{}
   cache.set(k,book)

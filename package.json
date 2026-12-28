@@ -2,6 +2,7 @@
   "type": "module",
   "scripts": {
     "dev": "node preview-local.mjs",
+    "preview:duo": "node build-local.mjs && node preview-duo.mjs",
     "build": "npm run generate:game && node build-local.mjs",
     "test:local": "node build-local.mjs && node check-local-storage.mjs",
     "generate:game": "prisma generate --schema prisma/schema.prisma",

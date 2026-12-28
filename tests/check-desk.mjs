@@ -39,6 +39,8 @@ for(const bad of [[1,[2]],[2,[7]],[1,[],'bogus'],[2,[],'medical_brief']])assert.
 await Promise.all([field(a,2,[2,3]),field(b,1,[5])])
 const next=await act(a,'join')
 assert.deepEqual(next.field.blue_file_label,{step:2,marks:[2,3,5]})
+assert.equal((await act(a,'sync',{fieldRev:next.fieldRev})).field,undefined)
+assert.deepEqual((await act(a,'sync',{fieldRev:next.fieldRev-1})).field,next.field)
 const back=await act(b,'switch-case',{id:0})
 assert.equal(back.board.links.length,1)
 assert.deepEqual(back.field,{})

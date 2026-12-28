@@ -50,7 +50,7 @@ console.log('After Hours built',files.length+1,'assets',version)
 // Run isolated PostgreSQL-compatible regression tests on Vercel previews only.
 if(process.env.VERCEL_ENV==='preview'){
  const {execFileSync}=await import('node:child_process')
- for(const name of ['check-desk','check-field','check-game-postgres','check-game-murder']){
+ for(const name of ['check-desk','check-duo','check-field','check-game-postgres','check-game-murder']){
   execFileSync(process.execPath,['tests/'+name+'.mjs'],{stdio:'inherit'})
  }
 }

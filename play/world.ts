@@ -1196,6 +1196,7 @@ function loop(now){
  requestAnimationFrame(loop)
  let dt=Math.min(.25,(now-last)/1000);last=now
  const p=actor.body.position
+ const other=people[1-me]
  if(state&&now>=nextSound){
   nextSound=now+210
   let pond=0,passing=0,car=null,walker=null,person=null
@@ -1300,7 +1301,7 @@ function loop(now){
  const pos=[area,+p.x.toFixed(2),+p.z.toFixed(2),+actor.body.rotation.y.toFixed(2),ride]
  if(lastPos!==pos.join()){lastPos=pos.join();lastSent=now;send('walk',{pos})}
  }
- const other=people[1-me],visible=!state||partner?.[0]===area
+ const visible=!state||partner?.[0]===area
  const otherRide=visible&&partner?.[4]||0
  // Draw the real shared hull once. The bike rider follows its exact vehicle
  // pose; car riders are inside and not rendered above the roof.

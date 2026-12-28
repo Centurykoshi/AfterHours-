@@ -8,13 +8,14 @@ const int=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
 const str=(x,n)=>typeof x==='string'&&x.length>=1&&x.length<=n;
 const stringList=(x,n,len=64)=>Array.isArray(x)&&x.length>=1&&x.length<=n&&x.every(v=>str(v,len));
 const uniqueIds=(x,n)=>stringList(x,n)&&x.every(id)&&new Set(x).size===x.length;
-const fields={board:['items','present'],field:['recordId','step','marks','photo'],'switch-case':['id'],menu:[],create:['id','avatar','solo','createClaim'],join:['joinClaim'],sync:[],walk:['pos','moveSeq'],'vehicle-enter':['vehicle','pos','moveSeq'],'vehicle-exit':['vehicle','pos','park','moveSeq'],find:['spot'],interview:['topic'],challenge:['topic','evidence'],hint:['count'],answer:['values'],next:[],note:['text','noteId'],'murder-examine':['recordId','area','marker','person'],'murder-record':['recordId','detail'],'murder-share':['recordId'],'murder-connect':['conclusionId','recordIds'],'murder-reconstruct':['recordIds','start','end','entry','exit','badge'],'murder-hint':[],'murder-vote':['suspect','motive','falseAlibi','proofIds']};
+const fields={board:['items','present'],field:['recordId','step','marks','photo'],'switch-case':['id'],menu:[],create:['id','avatar','solo','createClaim'],join:['joinClaim'],sync:['fieldRev'],walk:['pos','moveSeq','fieldRev'],'vehicle-enter':['vehicle','pos','moveSeq'],'vehicle-exit':['vehicle','pos','park','moveSeq'],find:['spot'],interview:['topic'],challenge:['topic','evidence'],hint:['count'],answer:['values'],next:[],note:['text','noteId'],'murder-examine':['recordId','area','marker','person'],'murder-record':['recordId','detail'],'murder-share':['recordId'],'murder-connect':['conclusionId','recordIds'],'murder-reconstruct':['recordIds','start','end','entry','exit','badge'],'murder-hint':[],'murder-vote':['suspect','motive','falseAlibi','proofIds']};
 const base=new Set(['type','caseEpoch','index','code','key','version']);
 const bad=error=>({ok:false,error});
 export function validateGameAction(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.type!=='string'||!Object.hasOwn(fields,input.type))return bad('Unknown or invalid room action.');
  const m={...input},t=m.type;
  if(Object.keys(m).some(k=>!base.has(k)&&!fields[t].includes(k)))return bad('Invalid room action fields.');
+ if(m.fieldRev!==undefined&&!int(m.fieldRev,0,2147483646))return bad('Invalid field revision.')
  if(m.caseEpoch!==undefined&&!int(m.caseEpoch,0,2147483646))return bad('Invalid case revision.')
  if(m.index!==undefined&&!int(m.index,-1,3))return bad('Invalid case position.');
  if(m.version!==undefined&&!int(m.version,0,2147483646))return bad('Invalid room revision.');

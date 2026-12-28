@@ -325,9 +325,9 @@ body #panel .conversation-head .listen-line{font:600 13px system-ui;min-height:3
 
 /* Bureau stationery — the same grain plate is reused for folders, copies and tabs. */
 :root{--verdigris:#17483f;--seal:#8d3526;--folder:var(--grain),linear-gradient(112deg,#e2c796,#efd9ac 78%,#dab985);--type:ui-monospace,"Courier New",monospace;--pen:"Segoe Print","Bradley Hand","Comic Sans MS",Georgia,serif}
-body:not(.playing) header.lobby{background:var(--print);color:#fff3d3;border:none;box-shadow:0 3px #c89d62,0 8px 24px #221a1055}
-body:not(.playing) header.lobby :is(small,em){color:#f1d49b}
-body:not(.playing) header.lobby svg{stroke:#f1d49b}
+body:not(.playing) header.lobby{background:var(--stock);color:var(--ink);border:none;box-shadow:0 3px #c89d62,0 8px 24px #221a1055}
+body:not(.playing) header.lobby :is(small,em){color:var(--seal)}
+body:not(.playing) header.lobby svg{stroke:var(--seal)}
 body #dock.lobby{background:var(--folder);border:none;border-radius:3px;box-shadow:0 -3px #f4e3b9,0 3px #ad8e59,0 7px #d8b981,0 16px 44px #21180c55;gap:16px}
 body #dock.lobby:before{content:"CASE   FILE";inset:-27px auto auto 14px;transform:none;background:var(--folder);border:none;border-radius:7px 14px 0 0;padding:9px 24px 4px;width:auto;height:auto;font:700 11px var(--type);letter-spacing:.16em;color:#673e24}
 body #dock.lobby .folder{background:var(--slip);padding:12px 14px;border:none;box-shadow:var(--lift);transform:rotate(-.45deg)}
@@ -401,3 +401,8 @@ body :is(button,select,summary,input,textarea):focus-visible{outline:3px solid #
  body #panel .bookhead{padding-block:4px}
 }
 :root[data-high-contrast=true] body #panel :is(.record,.record-meta,.field-role,.story-hint,.dialogue-line,.pencil-note,textarea){color:#171913!important;background:#fffdf1!important}
+@media(max-width:915px) and (min-height:551px){
+ body.playing #coach{bottom:calc(var(--bottom) + 164px)}
+ body.playing #coach #coach-skip{min-height:44px}
+ body.playing #act{font-size:14px;line-height:1.2}
+}

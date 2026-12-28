@@ -20,7 +20,7 @@ export function claimRoomCode(claim,salt){
 }
 export const hashCredential=token=>createHash('sha256').update(token,'utf8').digest('hex');
 const sameDigest=(a,b)=>digestPattern.test(a)&&digestPattern.test(b)&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'));
-const render=(r,i,version,credential)=>({...view(r,i,version),key:credential,moveSeq:r.moveSeq?.[i]??-1,...vehicleProjection(r,i)});
+const projectRoom=(r,i,version,credential)=>({...view(r,i,version),key:credential,moveSeq:r.moveSeq?.[i]??-1,...vehicleProjection(r,i)});
 function validStoredRoom(r,code,version){
  return r&&typeof r==='object'&&r.code===code&&Number.isSafeInteger(version)&&version>=0&&version<2147483647&&
   Array.isArray(r.keys)&&r.keys.length>=1&&r.keys.length<=2&&r.keys.every(k=>typeof k==='string'&&digestPattern.test(k))&&new Set(r.keys).size===r.keys.length&&
@@ -32,6 +32,12 @@ export function createGameService(store,{clock=Date.now,makeClaimCode=claimRoomC
 async function processAction(input){
  const validation=isRoomTextType(input?.type)?validateRoomTextAction(input):validateGameAction(input);if(!validation.ok)return fail(validation.error);
  const m=validation.value,now=clock();
+ // Avoid retransmitting the entire photo album for every movement.
+ const render=(r,i,v,key)=>{
+  const out=projectRoom(r,i,v,key)
+  if(m.fieldRev>0&&m.fieldRev===out.fieldRev&&m.caseEpoch===out.caseEpoch)delete out.field
+  return out
+ }
  if(m.type==='menu')return caseMenu(catalog)
  if(m.type==='create'){
   if(m.solo&&!allowSolo)return fail('Solo investigations are saved locally on this device.');
@@ -118,6 +124,7 @@ async function processAction(input){
     for(const key of Object.keys(r.storyState.records))sources.set(key,true)
    }else for(const s of spots(r,i,r.index))if(s.found)sources.set(String(s.id),true)
    const result=changeDesk(r,m,sources)
+   if(result.changed&&m.type==='field')r.fieldRev=v+1
    if(result.error)return fail(result.error)
    if(!result.changed)return render(r,i,v,credential)
   }

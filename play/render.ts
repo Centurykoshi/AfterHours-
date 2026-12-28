@@ -19,6 +19,10 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  const ctx=canvas.getContext('2d')
  let ox=0,oy=0;let env,atlas,depth,origin,ppm,W,H
  const key=new T.Vector3(-.6,.95,.45).normalize()
+ // Reuse scratch storage across meshes and actors. Packed chunks are
+ // authored in town coordinates, so cull around the transformed sphere.
+ const point=new T.Vector3(),vtx=new T.Vector3(),n=new T.Vector3(),color=new T.Color()
+ let verts=new Float64Array(3072)
  const render=(root,pixels,zbuf,w,h,matrix,scale,cx,cy)=>{
  const view=cam.getWorldDirection(new T.Vector3())
  root.updateMatrixWorld(true)
@@ -26,23 +30,26 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  if(!obj.isMesh)return
  const geo=obj.geometry,attr=geo.attributes.position,idx=geo.index?.array
  const world=new T.Matrix4().multiplyMatrices(matrix,obj.matrixWorld)
- const point=new T.Vector3().setFromMatrixPosition(world)
  if(!geo.boundingSphere)geo.computeBoundingSphere()
- const reach=(geo.boundingSphere.radius+geo.boundingSphere.center.length())*obj.matrixWorld.getMaxScaleOnAxis()*scale
+ point.copy(geo.boundingSphere.center).applyMatrix4(world)
+ const reach=geo.boundingSphere.radius*obj.matrixWorld.getMaxScaleOnAxis()*scale
  if(Math.abs(cx+point.x*scale-w/2)>w/2+reach||Math.abs(cy-point.y*scale-h/2)>h/2+reach)return
- const verts=Array.from({length:attr.count},(_,i)=>{
- const v=new T.Vector3().fromBufferAttribute(attr,i).applyMatrix4(world)
- return [cx+v.x*scale,cy-v.y*scale,v.z]})
+ if(verts.length<attr.count*3)verts=new Float64Array(attr.count*3)
+ for(let i=0,k=0;i<attr.count;i++){
+  vtx.fromBufferAttribute(attr,i).applyMatrix4(world)
+  verts[k++]=cx+vtx.x*scale;verts[k++]=cy-vtx.y*scale;verts[k++]=vtx.z
+ }
  const c=obj.material.color,profile=on()?obj.material.userData.profile:0
  const count=idx?idx.length:attr.count
  const normalMat=new T.Matrix3().getNormalMatrix(obj.matrixWorld)
  for(let i=0;i<count;i+=3){
- const [x,y,z]=verts[idx?idx[i]:i],[x2,y2,z2]=verts[idx?idx[i+1]:i+1],[x3,y3,z3]=verts[idx?idx[i+2]:i+2]
+ const i0=3*(idx?idx[i]:i),i1=3*(idx?idx[i+1]:i+1),i2=3*(idx?idx[i+2]:i+2)
+ const x=verts[i0],y=verts[i0+1],z=verts[i0+2],x2=verts[i1],y2=verts[i1+1],z2=verts[i1+2],x3=verts[i2],y3=verts[i2+1],z3=verts[i2+2]
  const a=x2-x,b=y2-y,d=x3-x,e=y3-y,det=a*e-b*d
  if(Math.abs(det)<.0001||Math.max(x,x2,x3)<0||Math.min(x,x2,x3)>=w||Math.max(y,y2,y3)<0||Math.min(y,y2,y3)>=h)continue
- const n=new T.Vector3().fromBufferAttribute(geo.attributes.normal,idx?idx[i]:i).applyMatrix3(normalMat).normalize()
+ n.fromBufferAttribute(geo.attributes.normal,idx?idx[i]:i).applyMatrix3(normalMat).normalize()
  const f=obj.material.isMeshBasicMaterial?1:.48+.72*Math.max(0,n.dot(key))
- const color=c.clone().multiplyScalar(f).convertLinearToSRGB()
+ color.copy(c).multiplyScalar(f).convertLinearToSRGB()
  const rim=profile?Math.max(0,-n.dot(key))*(1-Math.abs(n.dot(view))*.63)*settings.sss:0
  const rr=color.r*(255+rim*(profile===.25?66:26)),gg=color.g*(255+rim*(profile===.25?22:63)),bb=color.b*(255+rim*12)
  const l=Math.max(0,Math.floor(Math.min(x,x2,x3))),r=Math.min(w-1,Math.ceil(Math.max(x,x2,x3)))

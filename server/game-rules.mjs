@@ -14,17 +14,17 @@ const murderRelation=id=>typeof id==='string'&&murderCase.conclusions.find(x=>x.
 const murderHas=(o,k)=>Object.hasOwn(o,k)
 const murderOwn=(r,i,e)=>!!e&&(i===0||i===1&&r.keys.length===2)
 const murderSeen=(r,i,e)=>murderOwn(r,i,e)||r.storyState.shared.includes(e.id)
-const murderCommon=(r,e)=>murderHas(r.storyState.records,e.id)&&(r.solo||r.storyState.shared.includes(e.id))
+const murderCommon=(r,e)=>murderHas(r.storyState.records,e.id)
 const murderSameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x))
 const murderList=(a,max=16)=>Array.isArray(a)&&a.length<=max&&a.every(x=>typeof x==='string'&&x.length<=64)&&new Set(a).size===a.length
 const murderPublicRecord=e=>({id:e.id,seat:e.seat,location:e.location,kind:e.kind,title:e.title,...(Number.isInteger(e.marker)?{marker:e.marker}:{}),...(e.person?{person:e.person}:{})})
 const murderPublicContent=e=>({...murderPublicRecord(e),text:e.text,...(e.visual?{visual:e.visual}:{})})
 function murderView(r,i,version){
  const c=murderCase,s=r.storyState, records=c.records.filter(e=>murderSeen(r,i,e)&&murderHas(s.records,e.id));
- const resources=c.records.filter(e=>murderSeen(r,i,e)).map(e=>({...murderPublicRecord(e),examined:murderHas(s.examined,e.id),collected:murderHas(s.records,e.id),shared:s.shared.includes(e.id)}));
+ const resources=c.records.filter(e=>murderSeen(r,i,e)).map(e=>({...murderPublicRecord(e),examined:murderHas(s.examined,e.id),collected:murderHas(s.records,e.id),shared:!r.solo&&murderHas(s.records,e.id)}));
  const fields=c.accusation.fields.map(f=>f.id==='suspect'?{id:f.id,label:f.label,options:c.suspects.map(x=>({id:x.id,label:x.name}))}:{id:f.id,label:f.label,options:f.options});
  const story={version:c.version,title:c.title,brief:c.brief,victim:c.victim,suspects:c.suspects,locations:c.locations,resources,
-  records:records.map(e=>({...murderPublicContent(e),foundAt:s.records[e.id].at,foundBy:s.records[e.id].by,shared:s.shared.includes(e.id)})),
+  records:records.map(e=>({...murderPublicContent(e),foundAt:s.records[e.id].at,foundBy:s.records[e.id].by,shared:!r.solo&&murderHas(s.records,e.id)})),
   inspections:c.records.filter(e=>murderOwn(r,i,e)&&murderHas(s.examined,e.id)&&!murderHas(s.records,e.id)).map(e=>({...murderPublicContent(e),...(e.detailOptions?{detailOptions:e.detailOptions}:{})})),
   conclusions:c.conclusions.map(f=>({id:f.id,label:f.label,formed:murderHas(s.inferences,f.id),...(f.tool?{tool:f.tool}:{}),...(f.requires?{requires:f.requires}:{}),...(murderHas(s.inferences,f.id)?{recordIds:s.inferences[f.id].recordIds,text:f.text,formedAt:s.inferences[f.id].at,...(s.inferences[f.id].marks?{marks:s.inferences[f.id].marks}:{})}:{})})),
   accusation:{fields,requiredProof:c.accusation.requiredProof},votes:s.votes.map(Boolean),...(s.votes[i]?{ownVote:s.votes[i]}:{}),closed:r.solved, ...(s.review?{review:s.review}:{}),
@@ -178,7 +178,7 @@ function choices(b,a,j){
  return a.answers.map((xs,k)=>({count:xs.length,options:[...new Set([...xs,...(j===3&&extras[books.indexOf(b)]?extras[books.indexOf(b)][k]:xs.every(x=>b.cast.includes(x))?b.cast:[])])].sort()}))
 }
 function view(r,i,version){
- return {...caseView(r,i,version),...(!r.solo?{role:'Detective',board:r.boards?.[r.index]||{links:[],pins:[]},field:r.field||{}}:{}),originalCase:r.originalCase??r.id,caseEpoch:r.caseEpoch||0,pausedCases:Object.keys(r.savedCases||{}).map(Number)}
+ return {...caseView(r,i,version),...(!r.solo?{role:'Detective',board:r.boards?.[r.index]||{links:[],pins:[]},fieldRev:r.fieldRev||0,field:r.field||{}}:{}),originalCase:r.originalCase??r.id,caseEpoch:r.caseEpoch||0,pausedCases:Object.keys(r.savedCases||{}).map(Number)}
 }
 function caseView(r,i,version){
  if(r.caseMode===MURDER_MODE)return murderView(r,i,version)
