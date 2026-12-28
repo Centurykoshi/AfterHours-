@@ -1,3 +1,4 @@
+import {watchDesk} from './watch.js'
 import {profile,fieldBook,fieldDelta,mergeDesk} from './field.js'
 import {announce,recordedLine,voiceButton,stopRecording} from './recordings.js'
 import {setupCall,notifyPartner} from './call.js'
@@ -8,7 +9,7 @@ import {createRoomText,mountRoomText} from './room-text.js'
 import {makePendingSeatClaims} from './pending-seat-claim.mjs'
 import {venues} from './venues.js'
 import {fx,tune,readAloud,stopReading} from './audio.js'
-import {lighting,repair,start,update,place,mapData,travel,life} from './world.js'
+import {lighting,repair,start,update,place,mapData,travel,life,watchScene} from './world.js'
 const $=(s:string)=>document.getElementById(s) as any
 const panel=$('panel'),current=()=>room.pages.at(-1)
 let room,avatar=0,timer,pending=null,mode='',busy=false,transportMode='local',pollBusy=false,onlineFailed=false,onlineLast=0,moveSeq=-1
@@ -402,7 +403,10 @@ async function workSurface(request){
   host.querySelector('button').onclick=read
  }
 }
+const nightWatch=watchDesk({get:()=>room,show,panel,send,fx,mapData,travel,watchScene,setWaypoint,tell,readAloud})
 function interact(kind,r){
+ if(kind==='night')return nightWatch.open(r)
+
  if(kind==='murder-examine'){if(room?.story&&r?.recordId)return profile(r.recordId)?workSurface(r):send('murder-examine',r);return}
 
  if(kind==='parkFirst'){tell('Park your vehicle safely before travelling.');return}
@@ -501,7 +505,7 @@ function setWaypoint(w){
  paintMiniMap()
 }
 function navigationPins(d,a){
- const pins=[]
+ const pins=[...nightWatch.pins()]
  if(room?.story){
  for(const l of room.story.locations){const p=storyDestination(room,l);if(p){p.kind='case';p.detail+=' · Known investigation location';pins.push(p)}}
  }else d.houses.forEach(([x,z],i)=>{
@@ -768,7 +772,7 @@ async function chooseInvestigation(){
 }
 
 $('leave').onclick=()=>{
- show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
+ show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
  for(const action of ['radio','zoom'])$('menu-'+action).onclick=()=>{panel.close();$(action).click()}
  if(mapData().ride){
   const horn=document.createElement('button');horn.textContent='Sound horn · H'
@@ -776,6 +780,7 @@ $('leave').onclick=()=>{
   $('menu-radio').after(horn)
  }
  listenButton($('page').querySelector('.case-menu-actions'),'Radio briefing','Lantern Quay dispatch. '+room.title+'. '+$('objective').textContent+'. '+$('clock').textContent)
+ $('menu-watch').onclick=()=>nightWatch.open()
  $('menu-cases').onclick=chooseInvestigation
  $('menu-hint').onclick=pocketHint
  $('menu-light').onclick=()=>$('light').click()
@@ -804,6 +809,11 @@ $('join').onclick=()=>{
  $('pair').onsubmit=async e=>{e.preventDefault();const code=String($('pair').elements.code.value).trim().toUpperCase();if(room||busy)return;const prepared=pendingClaims.prepareJoin(code);await submitPending(prepared,()=>pendingClaims.recoverJoin(code))}
 }
 ;['mira','arjun'].forEach((id,i)=>$(id).onclick=()=>{avatar=i;$('mira').classList.toggle('chosen',!i);$('arjun').classList.toggle('chosen',!!i)})
+$('watch-start').onclick=async()=>{
+ if(room||busy)return
+ await $('solo').onclick()
+ if(room)nightWatch.open()
+}
 $('solo').onclick=async()=>{
  if(!activateTransport('local'))return
  const k='resume'+$('cases').selectedIndex,raw=sessionStorage[k],v=safeResume(raw)
@@ -818,10 +828,11 @@ function setLobbyBusy(flag){$('recover-online').hidden=!pendingClaims.lastPendin
 function recoverInitialOnlineMenu(){if(room||transportMode!=='online')return;setTimeout(()=>{if(!room&&!busy)void send('menu')},0)}
 async function send(type,props={},rawResponse=false){
  const examineOrigin=type==='murder-examine'?room:null
- const silent=['sync','walk'].includes(type)
+ const silent=['sync','walk'].includes(type)||type==='watch'&&props.op==='track'
  if(!silent&&busy)return rawResponse?{type:'error',message:'Wait for current action'}:false
  const msg={type,index:(room?.pages.length||0)-1,...room&&{code:room.code,key:room.key,...(room.caseEpoch?{caseEpoch:room.caseEpoch}:{}),version:room.version},...props}
- if(room?.fieldRev&&silent){msg.fieldRev=room.fieldRev;msg.caseEpoch=room.caseEpoch||0}
+ if(room?.watchRev&&['sync','walk'].includes(type))msg.watchRev=room.watchRev
+ if(room?.fieldRev&&['sync','walk'].includes(type)){msg.fieldRev=room.fieldRev;msg.caseEpoch=room.caseEpoch||0}
  if(transportMode==='online'&&type==='walk'){if(room)onlineTransport.queueWalk({...msg,moveSeq:++moveSeq});return true}
  if(transportMode==='online'&&['vehicle-enter','vehicle-exit'].includes(type)){onlineTransport.reset();msg.moveSeq=++moveSeq}
  if(!silent){busy=true;setLobbyBusy(true)}
@@ -939,10 +950,11 @@ function receive(r,freshClaim=false){
  const fieldChanged=!r.solo&&r.story&&(!old||switched||old.fieldRev!==r.fieldRev)
  const boardChanged=!r.solo&&JSON.stringify(old?.board)!==JSON.stringify(r.board)
  if(switched||!old)threadStart=''
+ if(old&&r.watchRev&&old.watchRev===r.watchRev&&!r.watch)r.watch=old.watch
  room=r
  if(fieldChanged){mergeDesk(r);$('bench')?.refresh?.()}
  if((switched||!old)&&r.story&&!r.solo)void flushDesk()
- bindRoomText(r);update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
+ bindRoomText(r);update(r);nightWatch.update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
  const a=current(),n=a.spots.filter(s=>s.found).length
  if((!old||switched)&&r.title==='Dead Air'&&r.pages.length===1)fx('ring')
  if(!old){

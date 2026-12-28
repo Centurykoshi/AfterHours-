@@ -5,14 +5,14 @@ import {readFileSync,writeFileSync,mkdirSync,copyFileSync,readdirSync,rmSync} fr
 import {createHash} from 'node:crypto'
 const read=f=>readFileSync(f,'utf8')
 const root='dist/public';mkdirSync(root,{recursive:true})
-const modules=['client','call','relay','room-text','online-session','local-action','local-storage','vehicle-collision','vehicle-visuals','murder-scene','lighting','venues','towers','field','bench','audio','recordings','world','render','three.module','three.core']
+const modules=['watch','client','call','relay','room-text','online-session','local-action','local-storage','vehicle-collision','vehicle-visuals','murder-scene','lighting','venues','towers','field','bench','audio','recordings','world','render','three.module','three.core']
 for(const k of modules){const data=k.startsWith('three')?read('play/'+k+'.js'):stripTypeScriptTypes(read('play/'+k+'.ts'));writeFileSync(root+'/'+k+'.js',data)}
-for(const name of ['case-adapter','strip-table','pending-seat-claim'])copyFileSync('play/'+name+'.mjs',root+'/'+name+'.mjs')
+for(const name of ['watch-rules','case-adapter','strip-table','pending-seat-claim'])copyFileSync('play/'+name+'.mjs',root+'/'+name+'.mjs')
 const worker=read('worker.js'), marker='\nexport default {async fetch(request,env){'
 if(worker.split(marker).length!==2)throw Error('Worker entry changed; review exact rules export.')
 writeFileSync(root+'/local-rules.js','const books='+read('cases.json')+';const interviews='+read('interviews.json')+ ';const murderCase='+read('murder-case.json')+';\n'+read('server/case-library.mjs').split('export {')[0]+'\nconst catalog=[...books,murderCase,...newStories];\n'+read('murder-engine.js')+'\n'+read('murder-save-validator.js')+'\n'+worker.split(marker)[0]+'\nexport {processAction,validSoloCaseExtension}; export const caseCount=catalog.length; export {progressFields};\n')
 for(const name of ['index','updates'])copyFileSync('public/'+name+'.html',root+'/'+name+'.html')
-writeFileSync(root+'/index.html',read('public/index.html').replace('</title>',' · Voices by elevenlabs.io</title>').replace('</head>',()=>'<style>'+read('public/paper.css')+'\n'+read('public/field.css')+'</style></head>'))
+writeFileSync(root+'/index.html',read('public/index.html').replace('</title>',' · Voices by elevenlabs.io</title>').replace('</head>',()=>'<style>'+read('public/paper.css')+'\n'+read('public/field.css')+'\n'+read('public/watch.css')+'</style></head>'))
 for(const name of ['door','quay','broadcast'])copyFileSync('play/'+name+'.mp3',root+'/'+name+'.mp3')
 // Cache full responses on demand. Browsers may also stream byte ranges.
 const clips=readdirSync('play/voices').filter(name=>name.endsWith('.mp3')).sort()
@@ -50,7 +50,7 @@ console.log('After Hours built',files.length+1,'assets',version)
 // Run isolated PostgreSQL-compatible regression tests on Vercel previews only.
 if(process.env.VERCEL_ENV==='preview'){
  const {execFileSync}=await import('node:child_process')
- for(const name of ['check-desk','check-duo','check-field','check-game-postgres','check-game-murder']){
+ for(const name of ['check-watch','check-desk','check-duo','check-field','check-game-postgres','check-game-murder']){
   execFileSync(process.execPath,['tests/'+name+'.mjs'],{stdio:'inherit'})
  }
 }

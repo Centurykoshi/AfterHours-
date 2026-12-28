@@ -1,3 +1,4 @@
+import {target as watchTarget} from './watch-rules.mjs'
 import {durableSession as sessionStorage} from './local-storage.js'
 import {createCarVisual,createBikeVisual} from './vehicle-visuals.js'
 import {bikeStep,vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep,vehiclesOverlap,vehicleTerrainClear,validTravelDestination,canEnterVehicle} from './vehicle-collision.js'
@@ -729,6 +730,69 @@ function markerFor(obj,y,title,fn,cls){
  if(obj.label){if(vehiclePending||shared()&&obj.owner!==null){handle('blockedVehicle',null);return}const target=mountTarget(obj);if(target)go(...target,fn);else handle('blockedVehicle',null)}
  else go(obj.x,obj.z,fn)}
 }
+// Reuse the town's meshes and actor group. Reposition the four crew models
+// only when their shift changes, never rebuild a streamed city block.
+let duty=null,clockSkew=0,dutyNodes=[],chaseCar,homeSet,homePet
+function dutySigns(){
+ if(!duty)return
+ if(area===3&&duty.home){marker(1.8,.7,1.7,'Office',()=>handle('night','Home'),'object');return}
+ if(area!==-1)return
+ for(const r of duty.stops){
+  if(nearBy(r.x,r.z))marker(r.x,r.z,r.actor===undefined?1.6:2.65,r.label,()=>handle('night',r.page),'night-stop')
+ }
+}
+export function watchScene(value,skew){
+ const prior=duty;duty=value;clockSkew=skew
+ if(!duty)return
+ const old=maker;maker=actors
+ if(prior?.key!==duty.key){
+  for(const o of dutyNodes)o.visible=false
+  for(const r of duty.stops)if(r.actor!==undefined){
+   const o=dutyNodes[r.actor]??=citizen(r.actor+1)
+   o.position.set(r.x,0,r.z);o.rotation.y=.35
+  }
+  signs()
+ }
+ if(duty.tail&&!chaseCar)chaseCar=parked(0,0,'#f3bd2c')
+ if(duty.home){
+  if(!homeSet){
+   homeSet=[
+    local(0,.06,1,()=>{box(0,0,0,4.6,.027,2.2,pine);box(0,.02,0,4.3,.02,1.98,stone);box(0,.04,0,3.9,.012,1.6,red)}),
+    local(6,0,-.4,()=>{cyl(0,.09,0,.42,.14,brass);cyl(0,1.16,0,.05,2.3,brass);cyl(0,2.24,0,.62,.8,gold,10,.55)}),
+    local(5.8,0,3.75,()=>{cyl(0,.38,0,.5,.75,red,8,1.2);for(let j=-1;j<2;j++)ball(j*.32,1.2,0,.39,.64,.38,j?leaf:lime)}),
+    local(0,0,-4.3,()=>{box(0,3,0,3,.13,.52,timber);for(let j=-1;j<2;j++){cyl(j,3.16,0,.23,.18,brass);cyl(j,3.51,0,.14,.6,brass,9,2.1)}})
+   ]
+  }
+  if(duty.animal&&!homePet)homePet=pet(duty.animal==='Cat')
+ }
+ maker=old;tickWatch(0);dirty=true
+}
+function tickWatch(t){
+ if(!duty)return
+ for(const r of duty.stops)if(r.actor!==undefined){
+  const o=dutyNodes[r.actor];o.visible=area===-1&&dist(r.x,r.z)<23
+  if(o.visible)o.rotation.y=Math.atan2(actor.body.position.x-r.x,actor.body.position.z-r.z)
+ }
+ if(homeSet)homeSet.forEach((o,i)=>o.visible=area===3&&duty.wear.includes(i))
+ if(homePet){
+  homePet.visible=area===3&&!!duty.animal
+  if(homePet.visible){
+   homePet.position.set(1.8+.18*Math.sin(t*.002),.09,.7)
+   homePet.rotation.y=Math.atan2(actor.body.position.x-1.8,actor.body.position.z-.7)
+   if(!paused())dirty=true
+  }
+ }
+ if(chaseCar){
+  chaseCar.visible=false
+  if(duty.tail&&area===-1){
+   const car=watchTarget(duty.tail,Date.now()+clockSkew)
+   chaseCar.position.set(car.x,0,car.z);chaseCar.visible=dist(car.x,car.z)<28
+   for(const w of chaseCar.userData.wheels)w.rotation.z=-car.x/.431
+   dirty=true
+  }
+ }
+}
+
 function townSigns(){
  for(const v of venues)if(nearBy(v.x,v.z))marker(v.x,v.z+4.16,2.6,v.name,()=>enter(v.id),'door')
 
@@ -961,7 +1025,10 @@ function day(dt){
  sun.target.position.copy(focus);sun.intensity=night?.5:2.2-twilight
  sun.color.set(night?'#8ebaff':twilight>.25?'#ffab69':'#fff0cd')
  const tint=el('tint')
+ tint.classList.toggle('night-rain',area<0&&duty?.weather===1)
  tint.style.background=area<0?'linear-gradient(180deg,rgba(237,102,38,'+twilight*.35+'),transparent 90%),rgba(15,21,70,'+(night?.49:.015)+')':'transparent'
+ if(area<0&&duty?.weather===2)tint.style.background='linear-gradient(#e5e7db88,#a1b3c32b)'
+ if(area<0&&duty?.weather===1)tint.style.background='linear-gradient(#273d5b45,#293c521c)'
  const min=Math.floor(hour*60)
  el('clock').textContent=(night?'Night':hour<12?'Morning':hour<17?'Afternoon':'Evening')+' · '+String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0')
  el('sun').style.left=(night?50:Math.max(4,Math.min(96,(hour-6)*7.8)))+'%'
@@ -1035,7 +1102,7 @@ function murderSigns(){
  murderMarker(exit,{...exit,y:1.35},parent===null?'Outside':'Return to '+(venues[parent-4]?.name||'venue'),()=>enter(parent??-1),'exit')
 }
 function signs(){
- el('markers').replaceChildren();markers=[];near=null
+ el('markers').replaceChildren();markers=[];near=null;dutySigns()
  const id=state?.id??0
  const spots=state?.pages.at(-1).spots||[]
  if(area===-1){
@@ -1217,7 +1284,7 @@ function loop(now){
     if(!walker&&Math.abs(Math.cos(now*.00052+r.k))>.64)walker={x,z,d}
    }
   }
-  surroundings(area<0,night,Math.min(1,pond*2),passing,{area,hour,car,walker,person})
+  surroundings(area<0,night,Math.min(1,pond*2),passing,{area,hour:duty?.weather===1?17:hour,car,walker,person})
   if(ride&&paused())engine(-1)
   if(ride&&!paused()&&lastSpeed>10&&lastSpeed-speedNow>5)fx('skid')
   lastSpeed=ride?speedNow:0
@@ -1321,6 +1388,7 @@ function loop(now){
    if(other.body.rotation.y!==angle){other.body.rotation.y=angle;dirty=true}
   }
  }
+ tickWatch(now)
  follow(1-Math.exp(-dt*7))
  if(!dirty)return
  dirty=false;output.paint(stage,actors)

@@ -1,3 +1,4 @@
+import {applyWatch,freshWatch,watchView} from '../play/watch-rules.mjs'
 import {changeDesk} from './desk.mjs'
 import {caseMenu,changeCase} from './case-library.mjs'
 import {isRoomTextType,validateRoomTextAction,applyRoomText,roomTextView} from './room-comms.mjs';
@@ -36,6 +37,11 @@ async function processAction(input){
  const render=(r,i,v,key)=>{
   const out=projectRoom(r,i,v,key)
   if(m.fieldRev>0&&m.fieldRev===out.fieldRev&&m.caseEpoch===out.caseEpoch)delete out.field
+  if(r.watch){
+   out.watchRev=r.watch.rev
+   if(m.watchRev!==r.watch.rev)out.watch=watchView(r.watch)
+   out.watchTime=now
+  }
   return out
  }
  if(m.type==='menu')return caseMenu(catalog)
@@ -116,6 +122,11 @@ async function processAction(input){
    r.notes.push((i?'B':'A')+' · '+text);r.notes=r.notes.slice(-60)
   }else if(m.type==='sync'&&m.version===v)return {type:'same'}
   else if(m.type==='join'||m.index!==r.index||m.type==='sync')return render(r,i,v,credential)
+  else if(m.type==='watch'){
+   const w=r.watch??=freshWatch()
+   const changed=applyWatch(w,m,i,r.pos?.[i],now)
+   if(changed.error)return fail(changed.error)
+  }
   else if(m.type==='field'||m.type==='board'){
    const sources=new Map()
    if(m.type==='field'){
