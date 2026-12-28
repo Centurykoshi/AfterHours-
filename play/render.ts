@@ -99,16 +99,19 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  const rot=new T.Matrix4()
  let eyeImage,eyeDepth
  let temp,cache,buf,bg,zbg,lastX,lastY
- return {settings,fit(){const ratio=Math.min(1,Math.sqrt(420000/(innerWidth*innerHeight)));canvas.width=Math.round(innerWidth*ratio);canvas.height=Math.round(innerHeight*ratio);env=null},paint(stage,actors,view=cam){
+ return {settings,fit(){const ratio=Math.min(1,Math.sqrt(420000/(innerWidth*innerHeight)));canvas.width=Math.round(innerWidth*ratio);canvas.height=Math.round(innerHeight*ratio);env=null},paint(stage,actors,view=cam,air=null){
  if(view!==cam){
   const w=canvas.width,h=canvas.height
   if(eyeImage?.width!==w||eyeImage?.height!==h){
    eyeImage=ctx.createImageData(w,h);eyeDepth=new Float32Array(w*h)
   }
-  new Uint32Array(eyeImage.data.buffer).fill(0xffb99876);eyeDepth.fill(0)
+  const sky=air?.sky,frame=new Uint32Array(eyeImage.data.buffer)
+  if(sky)for(let y=0;y<h;y++)frame.fill(sky[Math.floor(128*y/h)],y*w,(y+1)*w)
+  else frame.fill(0xffb99876)
+  eyeDepth.fill(0)
   for(const root of [stage,actors])render(root,eyeImage.data,eyeDepth,w,h,view.matrixWorldInverse,1,w/2,h/2,view)
   for(let i=3;i<eyeImage.data.length;i+=4)eyeImage.data[i]=255
-  ctx.putImageData(eyeImage,0,0);return
+  ctx.putImageData(eyeImage,0,0);air?.paint(ctx,view,eyeDepth,w,h);return
  }
  const w=canvas.width,h=canvas.height,p=w/(cam.right-cam.left)
  cam.updateMatrixWorld();rot.copy(cam.matrixWorldInverse).setPosition(0,0,0)
@@ -136,6 +139,6 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  }else{out.set(bg);buf.set(zbg)}
  render(actors,temp.data,buf,w,h,rot,p,w/2+tx*p,h/2-ty*p)
  if(on())shadeSoftware(temp.data,buf,w,h,p,settings,zbg)
- ctx.putImageData(temp,0,0)
+ ctx.putImageData(temp,0,0);air?.paint(ctx,view,buf,w,h)
  }}
 }

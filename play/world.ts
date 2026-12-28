@@ -1,3 +1,4 @@
+import {atmosphere} from './atmosphere.js'
 import {target as watchTarget} from './watch-rules.mjs'
 import {durableSession as sessionStorage} from './local-storage.js'
 import {createCarVisual,createBikeVisual} from './vehicle-visuals.js'
@@ -71,6 +72,7 @@ export function switchView(){
  resize();follow(1)
 }
 const output=renderer(canvas,scene,camera)
+const air=atmosphere(scene,canvas)
 let stage,maker
 const pi=Math.PI
 let seed=1021
@@ -775,6 +777,12 @@ function drivingClear(x,z,heading){
   &&(!shared()||partner?.[0]!==-1||partner[4]||outsideVehicle(partner[1],partner[2],shape,.32))
   &&vehicleTerrainClear(shape,(a,c)=>stand(a,c,false,.26))
 }
+const vents=houses.map(([x,z])=>[x+2.3,6.32,z-.68])
+for(const {x,z,k,tower} of lots){
+ if(venues.some(v=>v.x===x&&v.z===z))continue
+ if(!x&&z===18)vents.push([2.3,6.32,z-.68])
+ else if(!tower)vents.push([x-2.15,5.32+(k%3)*.56,z-.78])
+}
 const water=new Set(parks.map(p=>p.k))
 function resetStage(){
  murderGeometry=null
@@ -1097,7 +1105,6 @@ function day(dt){
  sun.target.position.copy(focus);sun.intensity=night?.5:2.2-twilight
  sun.color.set(night?'#8ebaff':twilight>.25?'#ffab69':'#fff0cd')
  const tint=el('tint')
- tint.classList.toggle('night-rain',area<0&&duty?.weather===1)
  tint.style.background=area<0?'linear-gradient(180deg,rgba(237,102,38,'+twilight*.35+'),transparent 90%),rgba(15,21,70,'+(night?.49:.015)+')':'transparent'
  if(area<0&&duty?.weather===2)tint.style.background='linear-gradient(#e5e7db88,#a1b3c32b)'
  if(area<0&&duty?.weather===1)tint.style.background='linear-gradient(#273d5b45,#293c521c)'
@@ -1538,7 +1545,8 @@ function loop(now){
  const view=ride?chase:first?eyes:camera
  const visibleBefore=actor.body.visible
  if(first&&!ride)actor.body.visible=false
- try{output.paint(stage,actors,view)}finally{actor.body.visible=visibleBefore}
+ air.update(view,p,paused()?0:dt,!!state&&area<0,night,hour,duty?.weather,ride,speedNow,actor.body.rotation.y,handheld(),chunks,streets,parks,houses,vents)
+ try{output.paint(stage,actors,view,air)}finally{actor.body.visible=visibleBefore}
  near=null
  const compactLabels=state&&handheld()&&area===-1?[]:null
  if(state)for(const item of markers){

@@ -5,7 +5,7 @@ import {readFileSync,writeFileSync,mkdirSync,copyFileSync,readdirSync,rmSync} fr
 import {createHash} from 'node:crypto'
 const read=f=>readFileSync(f,'utf8')
 const root='dist/public';mkdirSync(root,{recursive:true})
-const modules=['watch','client','call','relay','room-text','online-session','local-action','local-storage','vehicle-collision','vehicle-visuals','murder-scene','lighting','venues','towers','field','bench','audio','recordings','world','render','three.module','three.core']
+const modules=['atmosphere','watch','client','call','relay','room-text','online-session','local-action','local-storage','vehicle-collision','vehicle-visuals','murder-scene','lighting','venues','towers','field','bench','audio','recordings','world','render','three.module','three.core']
 for(const k of modules){const data=k.startsWith('three')?read('play/'+k+'.js'):stripTypeScriptTypes(read('play/'+k+'.ts'));writeFileSync(root+'/'+k+'.js',data)}
 for(const name of ['watch-rules','case-adapter','strip-table','pending-seat-claim'])copyFileSync('play/'+name+'.mjs',root+'/'+name+'.mjs')
 const worker=read('worker.js'), marker='\nexport default {async fetch(request,env){'
@@ -50,7 +50,7 @@ console.log('After Hours built',files.length+1,'assets',version)
 // Run isolated PostgreSQL-compatible regression tests on Vercel previews only.
 if(process.env.VERCEL_ENV==='preview'){
  const {execFileSync}=await import('node:child_process')
- for(const name of ['check-watch','check-desk','check-duo','check-field','check-game-postgres','check-game-murder']){
+ for(const name of ['check-atmosphere','check-watch','check-desk','check-duo','check-field','check-game-postgres','check-game-murder']){
   execFileSync(process.execPath,['tests/'+name+'.mjs'],{stdio:'inherit'})
  }
 }

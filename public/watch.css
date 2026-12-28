@@ -41,8 +41,4 @@ body.playing #markers .night-stop{background:var(--print);color:#fff4dc}
  body #panel.nightwatch .nw-card{padding:12px}
 }
 @media(max-height:510px){.nw .nw-heading{padding:4px 65px 4px 6px}.nw .nw-heading small{display:none}.nw .nw-heading h2{display:inline;margin-right:10px!important}body #panel.nightwatch #nw-status{font-size:13px;padding:4px}body #dock #watch-start{width:auto}}
-#tint.night-rain{overflow:hidden}
-#tint.night-rain::after{content:"";position:absolute;inset:-120px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='104' height='120'%3E%3Cpath d='M19 3l-2 11M72 32l-3 15M42 61l-2 10M93 94l-2 10M9 79l-3 14' stroke='%23dbefff' stroke-opacity='.33'/%3E%3C/svg%3E");animation:night-rain .32s linear infinite}
-@keyframes night-rain{to{transform:translateY(120px)}}
-@media(prefers-reduced-motion:reduce){#tint.night-rain::after{display:none}}
 body #panel.nightwatch #page{width:100%;max-width:none;margin:0;padding:0}
