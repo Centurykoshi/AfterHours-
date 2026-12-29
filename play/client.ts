@@ -529,44 +529,108 @@ function mapBackground(d){
  const canvas=document.createElement('canvas')
  canvas.dataset.key=key
  canvas.width=416*MAP_SCALE;canvas.height=264*MAP_SCALE
- const g=canvas.getContext('2d')
- g.scale(MAP_SCALE,MAP_SCALE);g.translate(MAP_HALF_X,MAP_HALF_Z)
- const rect=(x,z,w,h,fill,stroke)=>{g.fillStyle=fill;g.fillRect(x-w/2,z-h/2,w,h);if(stroke){g.strokeStyle=stroke;g.lineWidth=.3;g.strokeRect(x-w/2,z-h/2,w,h)}}
- rect(0,0,416,264,'#233d43')
- // Major boulevards follow the same coordinates as the drivable grid.
+ const g=canvas.getContext('2d'),W=canvas.width,H=canvas.height
+ // One seeded print per town layout, shared by the atlas and pocket map.
+ let seed=3517
+ const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ const paper=g.createImageData(W,H)
+ for(let y=0,k=0;y<H;y++)for(let x=0;x<W;x++){
+  const u=x/W,v=y/H,edge=Math.min(u,v,1-u,1-v)
+  const crease=Math.min(Math.abs(u-.333),Math.abs(u-.667),Math.abs(v-.5))
+  const tone=16*(rand()-.5)+2*Math.sin(x*.049+y*.025)+2*Math.cos(y*.073-x*.02)-24*Math.exp(-edge*34)-11*Math.exp(-crease*150)+(crease<.001?20:0)
+  paper.data[k++]=233+tone;paper.data[k++]=209+tone;paper.data[k++]=171+tone;paper.data[k++]=255
+ }
+ g.putImageData(paper,0,0)
+ g.scale(MAP_SCALE,MAP_SCALE);g.translate(208,132)
+ g.lineJoin='round';g.lineCap='round'
+ for(let i=0;i<5800;i++){
+  g.fillStyle=i%2?'#65351024':'#fff4d72b'
+  g.fillRect(rand()*416-208,rand()*264-132,rand()*.75,.12+rand()*.3)
+ }
+ // Blocks between consecutive streets. Keep the actual through roads open.
  for(const {x,z} of d.streets){
-  rect(x,z+3,32,4.7,z===0?'#78948d':'#415d61')
-  rect(x+16,z,4.7,24,Math.abs(x+16)===16?'#658580':'#415d61')
+  const left=x-16+(Math.abs(x-16)===16?2.55:1.4),right=x+16-(Math.abs(x+16)===16?2.55:1.4)
+  const top=z-21+(z===24?2.65:1.5),bottom=z+3-(z===0?2.65:1.5)
+  g.strokeStyle='#503929bd';g.lineWidth=.35
+  g.beginPath();g.roundRect(left,top,right-left,bottom-top,1+rand());g.stroke()
+  g.fillStyle='rgba(109,70,40,'+(.018+rand()*.065)+')';g.fill()
+  g.strokeStyle='#62422d65';g.lineWidth=.23
+  g.beginPath();g.moveTo(left,top+6);g.lineTo(right,top+6)
+  for(let i=1;i<3;i++){let a=left+(right-left)*i/3;g.moveTo(a,top+6);g.lineTo(a,bottom)}
+  g.stroke()
  }
- for(const l of d.lots)rect(l.x,l.z,6.8,l.tower?7.36:5.4,l.tower?'#365157':'#2e484e')
- for(const [x,z] of d.houses)rect(x,z,6.55,4.9,'#bd8257')
+ for(const l of d.lots){
+  const w=4.8+rand()*2,h=l.tower?7:3.3+rand()*2
+  g.save();g.translate(l.x,l.z);g.rotate((rand()-.5)*.048)
+  g.strokeStyle='#52382b';g.lineWidth=.31;g.fillStyle=l.tower?'#70523d6b':'#ead1a9'
+  g.beginPath();g.moveTo(-w/2,h/2);g.lineTo(-w/2,-h/2);g.lineTo(.5,-h/2)
+  g.lineTo(.5,-h/2+(l.k%3?1.4:0));g.lineTo(w/2,-h/2+(l.k%3?1.4:0));g.lineTo(w/2,h/2);g.closePath();g.fill();g.stroke()
+  if(l.k%3===0)g.strokeRect(-2,-h/2-3,2.6,1.8)
+  g.restore()
+ }
+ for(const [x,z] of d.houses){g.fillStyle='#57382c';g.fillRect(x-3,z-2.3,6,4.6)}
  for(const p of d.parks){
-  for(const [w,h,c] of [[12,6,'#436857'],[9,4.3,'#508799'],[8.4,3.7,'#336c82']]){
-   g.fillStyle=c;g.beginPath();g.ellipse(p.x,p.z,w,h,0,0,Math.PI*2);g.fill()
+  g.save();g.translate(p.x,p.z);g.rotate((rand()-.5)*.22)
+  const phase=rand()*6.28
+  for(const r of [1.15,1,.88]){
+   g.beginPath()
+   for(let i=0;i<64;i++){
+    const a=i*Math.PI/32,k=r*(1+.085*Math.sin(3*a+phase)+.06*Math.cos(5*a-phase))
+    g.lineTo(9.7*k*Math.cos(a),4.7*k*Math.sin(a))
+   }
+   g.closePath();g.strokeStyle=r===1?'#463c30':'#5d605760';g.lineWidth=r===1?.46:.27
+   if(r===1){g.fillStyle='#929b8c';g.fill()}
+   g.stroke()
   }
+  g.restore()
  }
- g.font='bold 5px system-ui';g.textAlign='center';g.fillStyle='#b7ccc5'
- for(const [name,x] of [['WEST END',-178],['HARBOUR',-118],['OLD TOWN',-62],['MARKET',64],['EAST BANK',123],['ORCHARD',175]])g.fillText(name,x,-104)
- mapPaper=canvas;return canvas
+ // Engraved district names, with the paper visible around the type.
+ g.textAlign='center';g.textBaseline='middle'
+ for(const [name,x,z,a] of [['WEST END',-143,-78,-.09],['NORTH END',-12,-84,.035],['EAST BANK',111,-79,-.07],['HARBOUR',-146,55,.075],['SOUTH END',-12,91,-.04],['ORCHARD',140,61,-.09]]){
+  g.save();g.translate(x,z);g.rotate(a);g.font='bold 8.1px Georgia,serif'
+  const letters=[...String(name)],step=7.2
+  letters.forEach((c,i)=>{
+   const t=i-(letters.length-1)/2
+   g.lineWidth=2.7;g.strokeStyle='#e6cda6';g.strokeText(c,t*step,t*t*.115)
+   g.fillStyle='#412e23';g.fillText(c,t*step,t*t*.115)
+  })
+  g.restore()
+ }
+ return mapPaper=canvas
 }
 function markMap(g,p,selected=false,size=3.2){
- const color={lead:'#ffad59',case:'#d3c4a4',witness:'#ffad59',venue:'#87dfce',home:'#b7dc82',vehicle:'#b3a9f5',district:'#91ada9',player:'#fff8dc',partner:'#ff98ca',waypoint:'#ff7756'}[p.kind]||'#775c3e'
- g.save();g.translate(p.x,p.z);g.fillStyle=color;g.strokeStyle='#142f35';g.lineWidth=.75
+ const dark='#30241e',light='#f6e2bc',red='#992d21'
+ const lead=['lead','witness','case','waypoint'].includes(p.kind)
+ g.save();g.translate(p.x,p.z);g.scale(size,size)
+ g.strokeStyle=light;g.lineWidth=.26;g.fillStyle=lead?red:p.kind==='partner'?'#335761':dark
  g.beginPath()
- if(['lead','witness','waypoint'].includes(p.kind)){g.moveTo(0,-size-1);g.lineTo(size,0);g.lineTo(0,size+1);g.lineTo(-size,0);g.closePath()}
- else if(p.kind==='vehicle'||p.kind==='venue'){g.rect(-size*.75,-size*.75,size*1.5,size*1.5)}
- else{g.arc(0,0,size*.8,0,Math.PI*2)}
+ if(lead){g.moveTo(0,-1.22);g.lineTo(1,0);g.lineTo(0,1.22);g.lineTo(-1,0);g.closePath()}
+ else g.arc(0,0,1,0,Math.PI*2)
  g.fill();g.stroke()
- if(selected){g.strokeStyle='#fff3d0';g.lineWidth=.75;g.beginPath();g.arc(0,0,size+2,0,Math.PI*2);g.stroke()}
+ g.fillStyle=light;g.strokeStyle=light;g.lineWidth=.15
+ if(p.kind==='venue'||p.kind==='home'){
+  g.beginPath();g.moveTo(-.61,0);g.lineTo(0,-.54);g.lineTo(.61,0);g.fill()
+  g.fillRect(-.42,-.02,.84,.46);g.fillStyle=dark;g.fillRect(-.11,.14,.22,.32)
+ }else if(p.kind==='vehicle'){g.fillRect(-.54,-.19,1.08,.38)}
+ else{g.beginPath();g.arc(0,0,.25,0,Math.PI*2);g.fill()}
+ if(selected){g.strokeStyle=red;g.lineWidth=.18;g.beginPath();g.ellipse(0,0,1.72,1.49,-.44,0,6.7);g.stroke()}
  g.restore()
 }
-// Reserve symbols first, then place callouts in priority order.
-function mapLabels(g,pins,choice,player,partner){
+function atlasPins(pins,choice){
+ const ranked=p=>p.id===choice?.id?0:({witness:1,lead:2,case:3,home:4,venue:5,vehicle:6,district:7}[p.kind]??8)
+ const result=[]
+ for(const p of [...pins].sort((a,b)=>ranked(a)-ranked(b))){
+  if(result.some(q=>q.label===p.label||Math.hypot(p.x-q.x,p.z-q.z)<3.5))continue
+  result.push(p)
+ }
+ return result
+}
+function mapLabels(g,pins,choice,player,partner,large){
  const busy=[...pins,player,partner,readWaypoint()].filter(Boolean).map(p=>[p.x-4,p.z-4,p.x+4,p.z+4])
  const hitBoxes=[]
- g.save();g.font='600 5.7px system-ui';g.textAlign='center';g.textBaseline='middle'
+ g.save();g.font=large?'bold 4.8px Georgia,serif':'bold 6.1px Georgia,serif';g.textAlign='center';g.textBaseline='middle'
  const priority=p=>p.id===choice?.id?0:['lead','witness','case'].includes(p.kind)?1:2
- const items=pins.filter(p=>priority(p)<2||p.kind==='venue'||p.kind==='home').sort((a,b)=>priority(a)-priority(b))
+ const items=pins.filter(p=>priority(p)<2||large&&['venue','home'].includes(p.kind)).sort((a,b)=>priority(a)-priority(b))
  for(const p of items){
   const label=p.kind==='witness'?p.label.split(' · ')[0]:p.label
   const w=Math.min(100,g.measureText(label).width+7),h=10
@@ -575,11 +639,15 @@ function mapLabels(g,pins,choice,player,partner){
    const l=x-w/2,r=x+w/2,t=z-h/2,b=z+h/2
    if(t<-130||b>130||busy.some(([a,c,e,f])=>l<e+2&&r>a-2&&t<f+1&&b>c-1))continue
    busy.push([l,t,r,b]);hitBoxes.push({l,t,r,b,p})
-   g.strokeStyle=priority(p)<2?'#ffbd78':'#91c2ba';g.lineWidth=.6
+   g.strokeStyle=priority(p)<2?'#872e23':'#513a29';g.lineWidth=.44
    g.beginPath();g.moveTo(p.x,p.z);g.lineTo(x,z);g.stroke()
-   g.fillStyle=priority(p)===0?'#ffcf88':'#102c32'
-   g.beginPath();g.roundRect(l,t,w,h,2);g.fill()
-   g.fillStyle=['#142e31','#ffcf88','#c8eee5'][priority(p)]
+   if(priority(p)===0){
+    g.fillStyle='#34261f';g.fillRect(l,t,w,h);g.fillStyle='#fae4bc'
+   }else{
+    g.strokeStyle='#ead2ae';g.lineWidth=2.65;g.lineJoin='round'
+    g.strokeText(label,x,z+.15,w-4)
+    g.fillStyle=priority(p)===1?'#802619':'#35261d'
+   }
    g.fillText(label,x,z+.15,w-4);break
   }
  }
@@ -591,8 +659,9 @@ function drawMap(canvas,d,pins,choice=null){
  g.setTransform(1,0,0,1,0,0);g.drawImage(background,0,0,canvas.width,canvas.height)
  g.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2)
  const {player,partner,heading}=navState(d)
- mapHits.set(canvas,mapLabels(g,pins,choice,player,partner))
- for(const p of [...pins].sort((a,b)=>Number(['lead','witness'].includes(a.kind))-Number(['lead','witness'].includes(b.kind))))markMap(g,p,choice?.id===p.id, p.kind==='lead'||p.kind==='witness'?3.9:2.6)
+ const shown=atlasPins(pins,choice)
+ mapHits.set(canvas,mapLabels(g,shown,choice,player,partner,canvas.classList.contains('enlarged')))
+ for(const p of shown)markMap(g,p,choice?.id===p.id,['lead','case','witness'].includes(p.kind)?3.7:p.kind==='district'?1.65:3.25)
  const way=readWaypoint();if(way)markMap(g,{...way,kind:'waypoint'},true,4.8)
  if(!player)return
  if(partner)markMap(g,{...partner,kind:'partner'},false,3.5)
@@ -602,10 +671,18 @@ function drawMap(canvas,d,pins,choice=null){
  g.beginPath();g.moveTo(0,4.6);g.lineTo(-3.2,-2.8);g.lineTo(0,-1.4);g.lineTo(3.2,-2.8);g.closePath();g.fill();g.stroke();g.restore()
  }
  if(choice&&!pins.some(p=>p.id===choice.id))markMap(g,{...choice,kind:'waypoint'},true,3.8)
- // North is negative world z. This compass is geometry, not a copied icon.
- g.save();g.translate(196,-116);g.fillStyle='#fff2cb';g.strokeStyle='#fff2cb';g.lineWidth=.55
- g.beginPath();g.moveTo(0,-6);g.lineTo(-2.1,2);g.lineTo(0,.3);g.lineTo(2.1,2);g.closePath();g.fill()
- g.font='600 4.1px Georgia,serif';g.textAlign='center';g.fillText('N',0,-8);g.fillText('S',0,7);g.restore()
+ g.save();g.translate(189,-112);g.fillStyle='#ead3ac';g.strokeStyle='#3b2d23';g.lineWidth=.38
+ g.beginPath();g.arc(0,0,12,0,Math.PI*2);g.fill();g.stroke()
+ g.beginPath();g.arc(0,0,7,0,Math.PI*2);g.stroke()
+ for(let i=0;i<8;i++){
+  const r=i%2?5:8
+  g.beginPath();g.moveTo(0,-r);g.lineTo(-1.45,0);g.lineTo(1.45,0);g.closePath();g.stroke()
+  g.fillStyle='#3b2d23';g.beginPath();g.moveTo(0,-r);g.lineTo(-1.45,0);g.lineTo(0,0);g.fill()
+  g.rotate(Math.PI/4)
+ }
+ g.font='bold 3.8px Georgia,serif';g.textAlign='center';g.textBaseline='middle'
+ for(const [t,x,y] of [['N',0,-9.5],['S',0,9.5],['E',9.5,0],['W',-9.5,0]])g.fillText(t,x,y)
+ g.restore()
 }
 function paintMiniMap(){
  if(!room||document.hidden)return
@@ -613,11 +690,11 @@ function paintMiniMap(){
  const canvas=$('minimap-canvas');if(!canvas)return
  const d=mapData(),g=canvas.getContext('2d'),{player,partner,heading}=navState(d),background=mapBackground(d),w=canvas.width,h=canvas.height,span=72,scale=w/span
  if(!player)return
- g.setTransform(1,0,0,1,0,0);g.fillStyle='#233d43';g.fillRect(0,0,w,h);g.save()
+ g.setTransform(1,0,0,1,0,0);g.fillStyle='#e6cfa9';g.fillRect(0,0,w,h);g.save()
  g.beginPath();g.arc(w/2,h/2,w/2,0,Math.PI*2);g.clip()
  g.setTransform(scale,0,0,scale,w/2-player.x*scale,h/2-player.z*scale)
  g.drawImage(background,-MAP_HALF_X,-MAP_HALF_Z,416,264)
- for(const p of navigationPins(d,current()))if(Math.hypot(p.x-player.x,p.z-player.z)<span*.65&&p.kind!=='district')markMap(g,p,false,2)
+ for(const p of atlasPins(navigationPins(d,current()),null))if(Math.hypot(p.x-player.x,p.z-player.z)<span*.65&&p.kind!=='district')markMap(g,p,false,2)
  if(partner&&Math.hypot(partner.x-player.x,partner.z-player.z)<span*.65)markMap(g,{...partner,kind:'partner'},false,2.8)
  const way=readWaypoint()
  if(way){
@@ -628,19 +705,20 @@ function paintMiniMap(){
  g.fillStyle='#fff8dc';g.strokeStyle='#152e34';g.lineWidth=1.8
  if(player.inside){g.beginPath();g.arc(0,0,6,0,Math.PI*2);g.fill();g.stroke()}
  else{g.rotate(-heading);g.beginPath();g.moveTo(0,10);g.lineTo(-7,-6);g.lineTo(0,-2);g.lineTo(7,-6);g.closePath();g.fill();g.stroke()}
- g.restore();g.fillStyle='#fff6dc';g.font='bold 17px Georgia,serif';g.textAlign='center';g.fillText('N',w/2,20)
+ g.restore();g.fillStyle='#392b20';g.font='bold 17px Georgia,serif';g.textAlign='center';g.fillText('N',w/2,20)
  $('waypoint-label').textContent=way?(Math.hypot(way.x-player.x,way.z-player.z)<5?'Waypoint nearby':'Waypoint · '+way.label):player.inside?'Inside · marker at entrance':'Town map'
 }
 function map(){
  let d=mapData(),pins=navigationPins(d,current());let category='all',mapSig=''
  const currentWaypoint=readWaypoint()
  mapChoice=currentWaypoint?{...currentWaypoint,id:'waypoint-selection',kind:'point',detail:'Your waypoint'}:pins.find(p=>p.kind==='lead'||p.kind==='witness')||pins[0]
- show('map','<small>Lantern Quay · Town survey</small><h2>Map & navigation</h2><div class="map-layout"><section class="map-sheet"><div class="atlas-window"><canvas id="atlas" width="1248" height="792" aria-label="Town map; north is up. Choose a destination from the list for keyboard access."></canvas></div><div class="map-key"><button id="map-zoom">Zoom in</button><span><i class="key-lead"></i> Case lead / witness</span><span><i class="key-venue"></i> Interior</span><span><i class="key-player"></i> You</span><span><i class="key-partner"></i> Partner</span></div><p id="map-location"></p></section><aside class="map-aside"><input type="search" id="town-search" aria-label="Search destinations" placeholder="Find a place or witness"><div id="map-filters" class="tools" aria-label="Map filters"></div><div id="dest" role="list"></div><section class="map-selected"><small>Selected destination</small><h3 id="map-choice"></h3><p id="map-detail"></p><div class="tools"><button id="map-waypoint">Set waypoint</button><button id="map-travel" class="hot">Fast travel</button></div><button id="map-clear">Clear waypoint</button></section></aside></div><p class="map-help">Choose a marked place or click the map to set a point. The waypoint guides direction on your mini-map; it is not a calculated road route.</p>')
+ show('map','<small>Town survey · Sheet I</small><h2>Lantern Quay</h2><div class="map-layout"><section class="map-sheet"><div class="atlas-window"><canvas id="atlas" width="1248" height="792" aria-label="Town map; north is up. Choose a destination from the list for keyboard access."></canvas></div><div class="map-key"><button id="map-zoom">Zoom in</button><span><i class="key-lead"></i> Case lead / witness</span><span><i class="key-venue"></i> Interior</span><span><i class="key-player"></i> You</span><span><i class="key-partner"></i> Partner</span></div><p id="map-location"></p></section><aside class="map-aside"><input type="search" id="town-search" aria-label="Search destinations" placeholder="Find a place or witness"><div id="map-filters" class="tools" aria-label="Map filters"></div><div id="dest" role="list"></div><section class="map-selected"><small>Selected destination</small><h3 id="map-choice"></h3><p id="map-detail"></p><div class="tools"><button id="map-waypoint">Set waypoint</button><button id="map-travel" class="hot">Fast travel</button></div><button id="map-clear">Clear waypoint</button></section></aside></div><p class="map-help">Zoom in for street-level names. Select a symbol or a name to travel, or mark a point for your compass.</p>')
  const atlas=$('atlas');atlas.style.cursor='crosshair'
  const search=$('town-search')
  search.oninput=()=>{mapChoice=visible()[0]||null;refresh()}
  $('map-zoom').onclick=()=>{
   const large=atlas.classList.toggle('enlarged')
+  refresh()
   $('map-zoom').textContent=large?'Fit town':'Zoom in'
   const frame=atlas.parentElement,center=mapChoice||navState(d).player
   if(large&&center){frame.scrollLeft=(center.x+208)*atlas.offsetWidth/416-frame.clientWidth/2;frame.scrollTop=(center.z+132)*atlas.offsetHeight/264-frame.clientHeight/2}
@@ -677,8 +755,13 @@ function map(){
  const rect=atlas.getBoundingClientRect(),x=clampMap((e.clientX-rect.left)*416/rect.width-208,208),z=clampMap((e.clientY-rect.top)*264/rect.height-132,132)
  const label=mapHits.get(atlas)?.find(b=>x>=b.l&&x<=b.r&&z>=b.t&&z<=b.b)
  if(label){mapChoice=label.p;refresh();return}
- const close=visible().sort((a,b)=>Number(b.kind==='witness')-Number(a.kind==='witness')).map(p=>({p,d:Math.hypot(p.x-x,p.z-z)})).sort((a,b)=>a.d-b.d)[0]
+ const close=atlasPins(visible(),mapChoice).map(p=>({p,d:Math.hypot(p.x-x,p.z-z)})).sort((a,b)=>a.d-b.d)[0]
  mapChoice=close&&close.d<6?close.p:{id:'map-point',kind:'point',label:'Map point',detail:'Selected town coordinate',x,z};refresh()
+ }
+ atlas.onpointermove=e=>{
+  const r=atlas.getBoundingClientRect(),x=(e.clientX-r.left)*416/r.width-208,z=(e.clientY-r.top)*264/r.height-132
+  const p=mapHits.get(atlas)?.find(b=>x>=b.l&&x<=b.r&&z>=b.t&&z<=b.b)?.p||atlasPins(visible(),mapChoice).find(p=>Math.hypot(p.x-x,p.z-z)<4)
+  atlas.title=p?.label||'';atlas.style.cursor=p?'pointer':'crosshair'
  }
  $('map-waypoint').onclick=()=>{if(mapChoice){setWaypoint(mapChoice);fx('pin');panel.close();tell('Waypoint set · '+mapChoice.label)}}
  $('map-clear').onclick=()=>{setWaypoint(null);refresh()}

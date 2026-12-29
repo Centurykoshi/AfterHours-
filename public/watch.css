@@ -45,14 +45,15 @@ body #panel.nightwatch #page{width:100%;max-width:none;margin:0;padding:0}
 
 body #panel.map{width:min(1280px,97vw);max-width:97vw}
 body #panel.map #page{width:100%;max-width:none}
-.atlas-window{overflow:auto;aspect-ratio:416/264;border-radius:8px;background:#233d43;overscroll-behavior:contain}
+.atlas-window{overflow:auto;aspect-ratio:416/264;background:#e6cca1;border:1px solid #70563e;outline:1px solid #8c6d4d;outline-offset:3px;overscroll-behavior:contain}
 body .map-sheet #atlas{border:none;border-radius:0;max-width:none}
 body .map-sheet #atlas.enlarged{width:200%;touch-action:pan-x pan-y}
-body #panel.map .map-key{background:#19363c;color:#f2eedb;padding:6px 10px;border-radius:6px}
-body .map-key .key-lead{background:#ffad59;transform:rotate(45deg)}
-body .map-key .key-venue{background:#87dfce}
-body .map-key .key-player{background:#fff8dc}
-body .map-key .key-partner{background:#ff98ca}
-body #panel.map #town-search{width:100%;min-width:0;box-sizing:border-box;margin-bottom:8px;padding:9px 12px;background:#fff9eb;color:#173a3b;border:1px solid #ac9972;border-radius:6px}
+body #panel.map .map-key{color:#382a1e;padding:9px 0;border-bottom:1px solid #987956;font: bold 14px Georgia,serif}
+body #panel.map #map-zoom{background:#392920!important;color:#ffe9bd!important;border-radius:2px!important;padding:7px 15px}
+body #panel.map .map-key i{border:1px solid #39291d;border-radius:50%;background:#34261d}
+body #panel.map .map-key .key-lead{background:#992d21;transform:rotate(45deg);border-radius:0}
+body #panel.map .map-key .key-player{background:#fff8dc}
+body #panel.map .map-key .key-partner{background:#335761}
+body #panel.map #town-search{width:100%;min-width:0;box-sizing:border-box;margin-bottom:8px;padding:9px 12px;background:#fff4db;color:#39291f;border:1px solid #ac9972;border-radius:2px}
 body #panel.map #dest{max-height:clamp(120px,26dvh,300px)}
-body #panel.map #dest .active{background:#214b4d!important;color:white!important}
+body #panel.map #dest .active{background:#483325!important;color:#fff0d1!important}
