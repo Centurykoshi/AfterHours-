@@ -26,10 +26,25 @@ writeFileSync(root+'/credits.txt','After Hours · Voices by elevenlabs.io · Per
 const sfx=readdirSync('play/sfx').filter(f=>f.endsWith('.mp3')).map(f=>'sfx/'+f)
 mkdirSync(root+'/sfx',{recursive:true})
 for(const name of sfx)copyFileSync('play/'+name,root+'/'+name)
-const files=readdirSync(root).filter(f=>f!=='sw.js'&&f!=='sfx'&&f!=='voices').concat(sfx).sort(),version=createHash('sha256').update(files.map(f=>f+':'+createHash('sha256').update(readFileSync(root+'/'+f)).digest('hex')).join('\n')).digest('hex').slice(0,20)
-const urls=['/',...files.map(f=>'/'+f),'/updates']
+const files=readdirSync(root).filter(f=>f!=='sw.js'&&f!=='sfx'&&f!=='voices'&&f!=='night.html'&&f!=='releases').concat(sfx).sort(),version=createHash('sha256').update(files.map(f=>f+':'+createHash('sha256').update(readFileSync(root+'/'+f)).digest('hex')).join('\n')).digest('hex').slice(0,20)
+// A previous cache-first worker knows only the unversioned module URLs.
+const prefix='/releases/'+version+'/'
+mkdirSync(root+prefix,{recursive:true})
+const scripts=files.filter(f=>/\.m?js$/.test(f))
+for(const name of scripts)copyFileSync(root+'/'+name,root+prefix+name)
+const shell=read(root+'/index.html').replace('"/client.js"','"'+prefix+'client.js"').replace('"/three.module.js"','"'+prefix+'three.module.js"')
+writeFileSync(root+'/index.html',shell)
+writeFileSync(root+'/night.html',shell)
+const urls=['/','/night',...scripts.map(f=>prefix+f)]
+const extras=['/updates',...files.filter(f=>f.endsWith('.mp3')||f.endsWith('.txt')).map(f=>'/'+f)]
 writeFileSync(root+'/sw.js',`const CACHE='after-hours-local-${version}',FILES=${JSON.stringify(urls)};
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
+const EXTRAS=${JSON.stringify(extras)}
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const cache=await caches.open(CACHE)
+ await cache.addAll(FILES.map(path=>new Request(path,{cache:'reload'})))
+ await self.skipWaiting()
+})()))
+self.addEventListener('activate',e=>e.waitUntil(caches.open(CACHE).then(c=>Promise.allSettled(EXTRAS.map(path=>c.add(path))))))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('after-hours-local-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 const VOICES=new Set(${JSON.stringify(voices.map(id=>'/voices/'+id+'.mp3'))});
 self.addEventListener('fetch',e=>{
@@ -43,7 +58,21 @@ self.addEventListener('fetch',e=>{
   return r
  }))
 })
-self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!FILES.includes(u.pathname))return;e.respondWith(caches.open(CACHE).then(async c=>{return await c.match(u.pathname)||fetch(e.request)}))});
+self.addEventListener('fetch',e=>{
+ const req=e.request,u=new URL(req.url)
+ if(req.method!=='GET'||u.origin!==location.origin||req.headers.has('range'))return
+ if(req.mode==='navigate'&&(u.pathname==='/'||u.pathname==='/night')){
+  e.respondWith((async()=>{
+   try{
+    const res=await fetch(req,{cache:'no-store'})
+    if(res.ok)return res
+   }catch{}
+   return (await caches.match(u.pathname,{cacheName:CACHE}))||Response.error()
+  })())
+ }else if(FILES.includes(u.pathname)||EXTRAS.includes(u.pathname)){
+  e.respondWith(caches.open(CACHE).then(async c=>(await c.match(u.pathname))||fetch(req)))
+ }
+})
 `)
 console.log('After Hours built',files.length+1,'assets',version)
 

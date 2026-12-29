@@ -1691,7 +1691,7 @@ const resume=safeResume(sessionStorage.quay),online=onlineSeats.active()
 if(onlineSeats.mode()==='online'&&online){transportMode='online';send('join',online)}else if(resume)send('join',resume);else{if(sessionStorage.quay)storageNotice('Saved case pointer is damaged. Data was not erased.');send('menu')}
 setTimeout(pollOnline,1500)
 setInterval(paintMiniMap,400)
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{/* local save still works online */})
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{/* local save still works online */})
 setInterval(updateTutorial,400)
 
 const graphics=lighting()
@@ -1702,7 +1702,7 @@ const syncLight=()=>{
  $(k).disabled=pref.mode==='off'
  $(k).value=Math.round(pref[k]*100);$(k+'Pct').textContent=$(k).value+'%'
  }
- $('path').textContent=pref.failed?'Basic lighting · shader unavailable':graphics.backend+' · '+(pref.mode==='off'?'Basic lighting':pref.mode==='high'?'High quality':'Balanced')
+ $('path').textContent=pref.failed?'Basic lighting · shader unavailable':graphics.backend+' · Real-time lights · '+(pref.mode==='off'?'Basic lighting':pref.mode==='high'?'High quality':'Balanced')
  $('compare').disabled=pref.mode==='off'
 }
 $('light').onclick=()=>{

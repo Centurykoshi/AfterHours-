@@ -1783,6 +1783,8 @@ export function update(r){
   try{saved=JSON.parse(sessionStorage.getItem('life'+r.code+r.seat)||'null')}catch{}
   hour=(8+Math.max(0,(Date.now()-(r.born||Date.now()))/30000))%24
   if(saved){hour=saved.hour;hygiene=saved.hygiene;rest=saved.rest;if(!shared()){damage=saved.damage||0;for(let i of [1,2])if(saved.vehicles?.[i])Object.assign(rides[i],saved.vehicles[i])}}
+  if(r.solo&&location.pathname==='/night'&&!saved?.nightEntry)hour=20
+  night=hour<6||hour>=18.75
   ride=0;enter(-1);actor.body.position.x=me?.85:-.85
   if(shared()){syncSharedVehicles(r,{fresh:true})}
   else if(saved){if(saved.area>=0)enter(saved.area,true);else travel(saved.x,saved.z,true)}
@@ -1799,7 +1801,7 @@ function saveLife(){
  if(!state)return
  const {x,z}=actor.body.position
  const vehicles=[null,...rides.slice(1,3).map(r=>({x:r.x,z:r.z,angle:r.angle}))]
- try{sessionStorage.setItem('life'+state.code+state.seat,JSON.stringify({hour,rest,hygiene,area,x,z,...(!shared()?{vehicles,damage}:{})}))}catch{}
+ try{sessionStorage.setItem('life'+state.code+state.seat,JSON.stringify({hour,rest,hygiene,area,x,z,nightEntry:location.pathname==='/night',...(!shared()?{vehicles,damage}:{})}))}catch{}
 }
 window.addEventListener('pagehide',saveLife)
 setInterval(saveLife,6000)
