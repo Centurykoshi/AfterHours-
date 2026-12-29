@@ -146,3 +146,45 @@ export function bikeStep(x,z,yaw,velocity,dx,dz,dt,clear,model='moto',wet=false)
  }
  return {x,z,yaw:heading,speed:0,hit:Math.abs(speed)}
 }
+
+// Signed longitudinal speed, tyre slip and yaw response. Inputs stay independent
+// so the rider can steer off-throttle. All rates use seconds and world units.
+export function drivetrain(){
+ return {speed:0,steer:0,yawRate:0,slip:0,load:0,braking:false,hold:0,bar:0}
+}
+export function driveStep(d,model,gas,turn,brake,wet,dt){
+ const bike=model==='moto'||model==='tour'||model==='racer'
+ const sport=model==='coupe'||model==='racer',heavy=model==='estate'||model==='tour'
+ const top=bike?(sport?15:heavy?12:13.5):(sport?19:heavy?16:17.5)
+ const grip=wet?(heavy?.86:.76):1
+ const v=d.speed,u=Math.abs(v),wheelbase=bike?1.76*bikeScale:2.56
+ const opposing=gas*v<0
+ const ease=(a,b,rate)=>a+(b-a)*(1-Math.exp(-rate*dt))
+ d.braking=!!(brake||opposing||d.hold>0)
+ let next
+ if(brake||opposing){
+  const decel=(brake?20:15*Math.abs(gas))*(bike?.93:1)*grip
+  next=Math.sign(v)*Math.max(0,u-decel*dt)
+  if(opposing&&!next)d.hold=.22
+ }else if(d.hold>0&&gas<0)next=0
+ else{
+  const cap=gas<0?(bike?2.65:5):top
+  const torque=(gas<0?4.2:bike?9.4:7.7)*(sport?1.19:heavy?.85:1)
+  const drive=torque*grip*Math.abs(gas)*Math.max(0,1-.55*(u/cap)**2)
+  const drag=(bike?1.9:1.35)+u*.078+.006*u*u
+  const change=drive-drag*(1-.65*Math.abs(gas))
+  next=Math.sign(v||gas)*Math.min(cap,Math.max(0,u+change*dt))
+ }
+ d.hold=gas<0?Math.max(0,d.hold-dt):0
+ d.load=ease(d.load,Math.max(-1,Math.min(1,(next-v)/Math.max(dt,.00001)/12)),9)
+ d.speed=next
+ const input=turn*(.62+.38*Math.abs(turn))
+ d.steer=ease(d.steer,input,(turn?bike?8:6:11)*(heavy?.9:1))
+ // Rack angle falls with speed. Limit cornering by available lateral grip.
+ const rack=(bike?.66:.59)*(sport?1.06:heavy?.95:1)
+ const lateral=(bike?16:14)*grip*(brake?.67:1)
+ d.bar=d.steer*Math.min(rack,Math.atan(lateral*wheelbase/Math.max(1,u*u)))
+ const desired=next*Math.tan(d.bar)/wheelbase
+ d.yawRate=next?ease(d.yawRate,desired,(bike?12:9)*grip):0
+ d.slip=ease(d.slip,-d.yawRate*Math.min(u,12)*(bike?.0035:.007)/grip,8*grip)
+}

@@ -4,7 +4,7 @@ import {atmosphere} from './atmosphere.js'
 import {target as watchTarget} from './watch-rules.mjs'
 import {durableSession as sessionStorage} from './local-storage.js'
 import {createCarVisual,createBikeVisual} from './vehicle-visuals.js'
-import {bikeScale,bikeStep,vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep,vehiclesOverlap,vehicleTerrainClear,validTravelDestination,canEnterVehicle} from './vehicle-collision.js'
+import {bikeScale,drivetrain,driveStep,vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep,vehiclesOverlap,vehicleTerrainClear,validTravelDestination,canEnterVehicle} from './vehicle-collision.js'
 import {profile} from './lighting.js'
 import {venues} from './venues.js'
 import models from './towers.js'
@@ -29,7 +29,8 @@ const canvas=el('world') as HTMLCanvasElement
 const eyes=new T.PerspectiveCamera(72,1,.055,110)
 let first=false,yaw=0,pitch=-.13,headTurn=0,drag=null
 const chase=new T.PerspectiveCamera(58,1,.08,115)
-let raised=false,orbit=0,lift=0,headingLag=NaN,boom=0,steering=0,braking=false
+let drive=drivetrain()
+let raised=false,orbit=0,lift=0,headingLag=NaN,boom=0,braking=false
 const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a))
 export const firstPerson=()=>!ride&&first
 export const cameraLabel=()=>ride?(raised?'Close chase camera':'High chase camera'):(first?'Switch to third-person view':'Switch to first-person view')
@@ -46,8 +47,8 @@ function followVehicle(p,t){
  if(!drag){headTurn*=1-t;orbit*=1-t}
  lift+=(Number(raised)-lift)*t
  const portrait=chase.aspect<.85
- const distance=(bike?4.65:6.35)+(portrait?.7:0)+lift*2.6+Math.min(1,speedNow/18)*.85
- const angle=headingLag+headTurn,s=Math.sin(angle),c=Math.cos(angle)
+ const distance=(bike?4.65:6.35)+(portrait?.7:0)+lift*2.6+Math.min(1,speedNow/18)*1.16
+ const angle=headingLag+headTurn+drive.slip*.5,s=Math.sin(angle),c=Math.cos(angle)
  // Shorten against solid street geometry. Lift above the roof in narrow alleys.
  let clear=distance
  const minArm=bike?2.05:2.85
@@ -57,8 +58,9 @@ function followVehicle(p,t){
  boom=boom?Math.min(clear,boom+(clear-boom)*t):clear
  const height=(bike?2.92:3.05)+lift*2.75+orbit+(distance-boom)*.49+(rides[ride]?.spring||0)*.52
  chase.position.set(p.x-s*boom,height,p.z-c*boom)
+ const look=drive.yawRate*Math.min(speedNow,9)*.036
  const ahead=(bike?1.65:2.1)+lift*.7+Math.min(speedNow,18)*.13
- chase.lookAt(p.x+s*ahead,(bike?1.28:.84)-(portrait?.60:0),p.z+c*ahead)
+ chase.lookAt(p.x+s*ahead+c*look,(bike?1.28:.84)-(portrait?.60:0),p.z+c*ahead-s*look)
  chase.updateMatrixWorld()
 }
 export function switchView(){
@@ -439,12 +441,14 @@ const sharedReady=()=>shared()&&Array.isArray(state.vehicles)
 const availableRides=()=>shared()?rides.slice(1).filter(v=>state.vehicles?.some(r=>r.id===v.id)):rides.slice(1,3)
 const isCar=id=>id>0&&id!==2
 let vehiclePending=null,lastMovementReceiptSeq=-1
-function stopMotion(){goal=null;path=[];auto=null;vx=vz=0;speedNow=0;freeze='';moving=false;keys.clear();stick=[0,0];joy.firstElementChild.style.transform=''}
+function stopMotion(){drive=drivetrain();braking=false;goal=null;path=[];auto=null;vx=vz=0;speedNow=0;freeze='';moving=false;keys.clear();stick=[0,0];joy.firstElementChild.style.transform=''}
 const home=[0,18],hub=[0,3],village=['West End','Harbour','Old Town','Lantern Quay','Market','East Bank','Orchard']
 const district=(x,z)=>Math.hypot(x-32,z-20)<11?"Lotus Pond":(z<-34?'North ':z>34?'South ':'')+village[Math.round(x/64)+3]
 const dist=(x,z)=>Math.hypot(x-actor.body.position.x,z-actor.body.position.z)
 const nearBy=(x,z)=>Math.abs(x-centerX)<36&&Math.abs(z-centerZ)<35
 const animalNames=['Mochi','Biscuit','Saffron','Pip','Coco','Milo','Pebble','Bean']
+// Preserve the block grid and building addresses. Main roads are wider than side streets.
+const mainHalf=4.2,sideHalf=3.6,curbX=16-sideHalf,walkZ=mainHalf+.55,lampX=curbX-.9
 const residents=['Meera','Roshan','May','Anil','Lily','Zain','Joan','Vik','Ari','Rani','Kiran','Juno','Ash','Rhea']
 const coatColors=['#b44938','#df9e35','#46708c','#995586','#407c63','#ae5d44']
 for(let i=-6;i<=6;i++)for(let j=-5;j<=5;j++){
@@ -456,10 +460,10 @@ for(let i=-6;i<=6;i++)for(let j=-5;j<=5;j++){
  if(i===0&&j===0)continue
  lots.push({x:X,z:Z,k:k*3+s+1,tower:(i||j!==1)&&(k+s)%4===0})
  }
- locals.push({x:x+3,z:z-.4,base:x+3,k,name:residents[k%residents.length],kind:'person'})
+ locals.push({x:x+3,z:z+3-walkZ,base:x+3,k,name:residents[k%residents.length],kind:'person'})
  pets.push({x:x-3,z:z+9,base:x-3,k,name:animalNames[k%8],kind:k%2?'cat':'dog'})
  pebbles.push({x:x+2,z:z+4,dx:0,dz:0})
- if(i%3===0&&j%2!==0)traffic.push({x,z:z+3,k})
+ if(i%3===0&&j%2!==0)traffic.push({x,z:z+1.15,k})
 }
 for(const car of traffic)car.lane=traffic.filter(c=>c!==car&&c.z===car.z)
 const neighbours=locals.filter(r=>r.k%3!==0).map(r=>({...r,kind:'person',name:residents[(r.k+4)%14],x:r.base-4,base:r.base-4,friend:r}))
@@ -723,16 +727,21 @@ function buildBlock(tile){
  for(const {x,z,k} of [tile]){
 
  const wet=weatherNow()===1
- box(x,0,z+3,32,.025,6.4,wet?'#414e60':'#636573').userData.rainRoad=wet
+ box(x,0,z+3,32,.025,2*mainHalf,wet?'#414e60':'#636573').userData.rainRoad=wet
  if(k%4===1&&x< -50){
   for(const i of [-1,1]){box(x+i*5,.55,z+8.7,2.7,1.1,1.12,timber);box(x+i*5,.6,z+8.7,.15,1.18,1.18,brass)}
  }else if(x>=96&&k%3===1){for(const i of [-1,1])pot(x+i*6,z+7.9,red)}
- box(x+16,0,z,6.4,.026,24,wet?'#414e60':'#636573').userData.rainRoad=wet
+ box(x+16,0,z,2*sideHalf,.026,24,wet?'#414e60':'#636573').userData.rainRoad=wet
  for(let s of [-1,1]){
- box(x,.025,z+3+s*3.8,25.6,.055,1.23,'#d5bd9e')
- if(s===1)for(let i=0;i<6;i++)box(x-11+i*4.4,.036,z+3,2.1,.02,.09,cream)
- for(let i=0;i<5;i++)box(x+s*11.7,.042,z+.9+i*1.05,1.55,.02,.44,cream)
- lights(x+s*12,z-.6,k)
+ box(x,.025,z+3+s*walkZ,2*curbX,.055,1.1,'#d5bd9e')
+ box(x,.055,z+3+s*(mainHalf+.07),2*curbX,.015,.14,'#f0daba')
+ box(x,.024,z+3+s*(mainHalf-.28),2*curbX-4,.012,.072,'#d7ceb6')
+ if(s===1){
+  for(let i=-2;i<=2;i++)box(x+i*4,.027,z+3,2.02,.014,.115,'#f4d481')
+  for(const offset of [-10,-6.3,-2.6,9.1])box(x+16,.027,z+offset,.1,.014,1.9,'#f4d481')
+ }
+ for(let i=-3;i<=3;i++)box(x+s*(curbX-1.04),.042,z+3+i*1.08,1.52,.02,.45,cream)
+ lights(x+s*lampX,z+3-walkZ,k)
  
  landscape(x+s*10,z+10,1.03,[pine,leaf,lime,'#cb6e34'][(k+s+4)%4])
  }
@@ -764,10 +773,10 @@ function buildBlock(tile){
   })
  }
  if(k%3===0&&k%2===1){
-  const cat=pet(true);cat.position.set(x+8,1.77,z+5.15);cat.scale.set(.82,.48,.88)
+  const cat=pet(true);cat.position.set(x+8,1.77,z+5.94);cat.scale.set(.82,.48,.88)
   cat.rotation.y=.95
  }
- if(k%3===0)parked(x+8,z+5.15,coatColors[k%5])
+ if(k%3===0)parked(x+8,z+5.94,coatColors[k%5])
  }
  for(const {x,z} of parks)if(x===tile.x&&z===tile.z-6)garden(x,z)
  for(const {x,z,k,tower} of lots){
@@ -958,8 +967,8 @@ function myHouse(){
  for(const s of [-1,1])box(s*2.4,1.42,-4.36,.54,2.83,.46,timber)
 }
 function bodyFor(r){return vehicleBody(r.x,r.z,r.angle==null?0:r.angle-pi/2,r===rides[2])}
-function nearbyVehicles(x,z,exclude=null){
- return [...traffic,...availableRides()].filter(v=>v!==rides[ride]&&v!==exclude&&Math.abs(v.x-x)<7&&Math.abs(v.z-z)<7).map(bodyFor)
+function nearbyVehicles(x,z,exclude=null,range=7){
+ return [...traffic,...availableRides()].filter(v=>v!==rides[ride]&&v!==exclude&&Math.abs(v.x-x)<range&&Math.abs(v.z-z)<range).map(bodyFor)
 }
 function vehicleClear(x,z,r=.32){return nearbyVehicles(x,z).every(b=>outsideVehicle(x,z,b,r))}
 function stand(x,z,actorOccupancy=false,margin=null){
@@ -976,16 +985,20 @@ function stand(x,z,actorOccupancy=false,margin=null){
  const s=Math.round(X/9),t=!venues.some(v=>v.x===col*32+s*9&&v.z===row*24-6)&&(col||row!==1)&&(k+s)%4===0
  if((col||row)&&Math.abs(X-s*9)<3.42+b&&Math.abs(Z+6)<(t?3.68:2.7)+b)return false
  }
- if(Math.abs(Math.abs(X)-12)<.14+b&&Math.abs(Z+.6)<.14+b)return false
+ if(Math.abs(Math.abs(X)-lampX)<.14+b&&Math.abs(Z-3+walkZ)<.14+b)return false
  if(Math.abs(Math.abs(X)-10)<.25+b&&Math.abs(Z-10)<.25+b)return false
  if(Math.abs(X-4)<1.25+b&&Math.abs(Z-8.3)<.35+b)return false
- if(k%3===0&&!outsideVehicle(X,Z,vehicleBody(8,5.15,0),b))return false
+ if(k%3===0&&!outsideVehicle(X,Z,vehicleBody(8,5.94,0),b))return false
  if(actorOccupancy&&!vehicleClear(x,z,b))return false
  return true
 }
-function drivingClear(x,z,heading){
+function drivingClear(x,z,heading,obstacles,before,walkers){
  const shape=vehicleBody(x,z,heading-pi/2,ride===2)
- return nearbyVehicles(x,z).every(b=>!vehiclesOverlap(shape,b))
+ for(const person of walkers){
+  const gap=vehicleDistance(person.x,person.z,shape)
+  if(gap<(person.kind==='person'?.35:.29)&&gap<vehicleDistance(person.x,person.z,before)-1e-6)return false
+ }
+ return obstacles.every(b=>!vehiclesOverlap(shape,b))
   &&(!shared()||partner?.[0]!==-1||partner[4]||outsideVehicle(partner[1],partner[2],shape,.32))
   &&vehicleTerrainClear(shape,(a,c)=>stand(a,c,false,.26))
 }
@@ -1134,8 +1147,8 @@ export function waitUntil(dayHour){
 function groundSound(x,z){
  if(area>=0)return area>=4?'tile':'wood'
  const dx=Math.abs(x-32*Math.round(x/32)),dz=Math.abs(z-3-24*Math.round((z-3)/24))
- if(dz<3.25||dx>12.8)return weatherNow()===1?'wet':'stone'
- if(dz<4.5)return 'stone'
+ if(dz<=mainHalf||dx>=curbX)return weatherNow()===1?'wet':'stone'
+ if(dz<mainHalf+1.1)return 'stone'
  return 'grass'
 }
 function townSigns(){
@@ -1170,8 +1183,8 @@ function mountTarget(r){
 // The streets are built on a 32 x 24 grid. Sample underneath each axle.
 function tyreSurface(x,z){
  const dx=Math.abs(x-32*Math.round(x/32)),dz=Math.abs(z-3-24*Math.round((z-3)/24))
- if(dx<=12.8&&Math.abs(dz-3.8)<.615)return .0525
- return (dx>=12.8||dz<=3.2) ? .013 : -.01
+ if(dx<curbX&&Math.abs(dz-walkZ)<.55)return .0525
+ return (dx>=curbX||dz<=mainHalf) ? .013 : -.01
 }
 const axle=.88*bikeScale, saddleLift=.45+(bikeScale-1)*1.04
 function groundBike(o,r,dt){
@@ -1182,12 +1195,14 @@ function groundBike(o,r,dt){
  const rate=Math.atan2(Math.sin(turn),Math.cos(turn))/Math.max(.001,dt)
  m.angle=r.angle;m.x=r.x;m.z=r.z
  const speed=Math.min(14,Math.abs(travel)/Math.max(.001,dt))
- const target=Math.max(-.34,Math.min(.34,-rate*speed*.018))
+ const active=ride===2
+ const lateral=active?drive.yawRate*drive.speed:rate*speed
+ const target=-Math.atan(lateral/25)*.92
  m.lean=(m.lean||0)+(target-(m.lean||0))*(1-Math.exp(-dt*9))
- const steer=Math.max(-.36,Math.min(.36,Math.atan2(2*axle*rate,Math.max(3,speed))))
+ const steer=active?drive.bar:Math.max(-.36,Math.min(.36,Math.atan2(2*axle*rate,Math.max(3,speed))))
  for(const pivot of m.steering)pivot.rotation.y+=(steer-pivot.rotation.y)*(1-Math.exp(-dt*11))
  if(Math.abs(travel)<7)for(const wheel of m.wheels)wheel.rotation.z-=travel/(.43*bikeScale)
- const pitch=Math.atan2(front-rear,2*axle)
+ const pitch=Math.atan2(front-rear,2*axle)+(active?drive.load*.065:0)
  m.frame.rotation.set(m.lean,0,pitch,'ZXY')
  // Rotate around the tyre contact line, leaving both contact patches flat.
  m.frame.position.y=-.012+.075*Math.abs(Math.sin(m.lean))
@@ -1208,11 +1223,11 @@ function seatRider(person,bike){
 }
 
 function ridePose(id){
- if(ride!==id){resetPose();turnSignal=0;reversing=false}
+ if(ride!==id){drive=drivetrain();resetPose();turnSignal=0;reversing=false}
  if(ride!==id)fx(id===2?'bike':id?'start':ride===2?'stand':'park')
  seatRider(actor,id===2?rides[2].obj:null)
  if(ride!==id){
-  endLook();raised=false;headingLag=NaN;boom=lift=orbit=steering=0;braking=false
+  endLook();raised=false;headingLag=NaN;boom=lift=orbit=braking=false
  }
  ride=id
  cameraControls()
@@ -1398,15 +1413,15 @@ function updateTown(dt,now){
  else for(const wheel of o.userData.wheels)wheel.rotation.z-=velocity*dt/.431
  if(isCar(r.id)){
  if(r.glass){r.glass.scale.y=Math.min(1,r.glass.scale.y+dt*1.45);if(r.glass.scale.y>=1)r.glass=null}
- for(const pivot of o.userData.steering||[])pivot.rotation.y=driving?steering*.44:0
+ for(const pivot of o.userData.steering||[])pivot.rotation.y=driving?drive.bar:0
  const front=tyreSurface(r.x+1.28*Math.sin(r.angle),r.z+1.28*Math.cos(r.angle))
  const rear=tyreSurface(r.x-1.28*Math.sin(r.angle),r.z-1.28*Math.cos(r.angle))
  const spring=(front+rear)*.5-.013+(driving?bump*.31:0)
  const step=Math.min(.04,dt)
  r.springV=((r.springV||0)+(spring-(r.spring||0))*182*step)*Math.exp(-step*13)
  r.spring=(r.spring||0)+r.springV*step;y=r.spring
- o.rotation.x+=((driving?steering*velocity*.003:0)-o.rotation.x)*(1-Math.exp(-dt*9))
- const pitch=(front-rear)*.39+(driving?bump*.32+(braking?-.048:0):0)
+ o.rotation.x+=((driving?drive.yawRate*drive.speed*.005:0)-o.rotation.x)*(1-Math.exp(-dt*9))
+ const pitch=(front-rear)*.39+(driving?bump*.32+drive.load*.058:0)
  o.rotation.z+=(pitch-o.rotation.z)*(1-Math.exp(-dt*14))
  if(!shared()&&r.id===1&&damage&&!o.userData.damaged){o.traverse(part=>{if(part.name==='windshield')part.visible=false});o.userData.damaged=true}
  }
@@ -1637,7 +1652,7 @@ el('act').onclick=interact
 window.addEventListener('keydown',e=>{
  if(paused()||!state||vehiclePending||e.target.matches('input,textarea,select')||e.target.closest?.('#room-chat-drawer,[contenteditable=true]'))return
  const k=e.key.toLowerCase()
- if(['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s','shift'].includes(k)){keys.add(k);e.preventDefault()}
+ if((ride&&k===' ')||['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s','shift'].includes(k)){keys.add(k);e.preventDefault()}
  if(k==='c'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();switchView()}
  if(k==='e'&&!e.repeat)interact()
  if(k==='m')el('map').click()
@@ -1655,7 +1670,7 @@ function endLook(){
  drag=null
  canvas.style.cursor=first||ride?'grab':''
 }
-const clearInput=()=>{gait=coastX=coastZ=0;endLook();steering=0;braking=false;keys.clear();releaseStick();vx=vz=0;speedNow=0;goal=null;path=[];auto=null}
+const clearInput=()=>{drive=drivetrain();gait=coastX=coastZ=0;endLook();braking=false;keys.clear();releaseStick();vx=vz=0;speedNow=0;goal=null;path=[];auto=null}
 window.addEventListener('blur',clearInput)
 window.addEventListener('after-hours-chat-focus',clearInput)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput()})
@@ -1826,9 +1841,9 @@ function loop(now){
  if(freeze&&!auto)freeze=''
  day(dt)
  for(const car of traffic){
- const crossing=16+32*Math.ceil((car.x+4.9-16)/32)
+ const crossing=16+32*Math.ceil((car.x+7.65-16)/32)
  const stop=(Math.floor(hour*12)+Math.round(crossing/32)+car.k%11)%3===0
- const maxSpeed=stop?Math.min(4.6,Math.max(0,(crossing-car.x-5)*2.7)):4.6
+ const maxSpeed=stop?Math.min(4.6,Math.max(0,(crossing-car.x-7.75)*2.7)):4.6
  car.pace=(car.pace??4.6)+(maxSpeed-(car.pace??4.6))*(1-Math.exp(-dt*5))
  const next=car.x>205?-205:car.x+dt*car.pace
  const shape=vehicleBody(next,car.z,0),radius=isCar(ride)?1.23:ride?.65:.32
@@ -1837,7 +1852,12 @@ function loop(now){
  if(!obstruction&&(area!==-1||outsideVehicle(p.x,p.z,shape,radius)))car.x=next;else car.pace=0
  }
  
- const ticks=Math.ceil(dt/(ride?.019:.043))||1
+ const rolling=ride&&(drive.speed||keys.size||stick[0]||stick[1])
+ const obstacles=rolling?nearbyVehicles(p.x,p.z,null,10):null
+ const walkers=rolling?pedestrians.filter(o=>Math.abs(o.x-p.x)<9&&Math.abs(o.z-p.z)<9):null
+ const model=ride===2?equipment.bike:ride===1?equipment.car:'sedan'
+ const wetRoad=ride&&weatherNow()===1
+ const ticks=Math.ceil(dt/(ride?.0167:.043))||1
  for(let tick=0;tick<ticks;tick++){
  let a=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+stick[0]
  let b=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+stick[1]
@@ -1851,61 +1871,30 @@ function loop(now){
   dz=Math.sin(angle)*a-Math.cos(angle)*b
  }
  if(ride&&!goal){
-  const sub=dt/ticks,heading=actor.body.rotation.y
-  const signed=vx*Math.sin(heading)+vz*Math.cos(heading)
-  const throttle=T.MathUtils.clamp(-b,-1,1)
-  steering+=(T.MathUtils.clamp(-a,-1,1)-steering)*(1-Math.exp(-sub*10))
-  braking=Math.abs(signed)>.5&&signed*throttle<-.05
-  if(ride===2){
-   const direction=heading+steering*.77*(signed<-.2?-1:1)
-   dx=Math.sin(direction)*throttle;dz=Math.cos(direction)*throttle
+  const sub=dt/ticks,angle=actor.body.rotation.y
+  driveStep(drive,model,T.MathUtils.clamp(-b,-1,1),T.MathUtils.clamp(-a,-1,1),keys.has(' '),wetRoad,sub)
+  braking=drive.braking
+  const distance=drive.speed*sub
+  if(!distance){vx=vz=speedNow=0;continue}
+  const before=vehicleBody(p.x,p.z,angle-pi/2,ride===2)
+  const delta=drive.yawRate*sub
+  let accepted=false
+  // Try the integrated arc, then straighten the bars if a flank is pinned.
+  for(let pass=0;pass<2;pass++){
+   if(pass&&!delta&&!drive.slip)break
+   const h=angle+(pass?0:delta),dir=pass?angle:angle+delta*.5+drive.slip
+   const x=p.x+Math.sin(dir)*distance,z=p.z+Math.cos(dir)*distance
+   if(!drivingClear(x,z,h,obstacles,before,walkers))continue
+   actor.body.rotation.y=h;p.x=x;p.z=z
+   if(pass)drive.slip=drive.yawRate=0
+   vx=Math.sin(dir)*drive.speed;vz=Math.cos(dir)*drive.speed
+   speedNow=Math.abs(drive.speed);accepted=true;break
   }
- }
- if(ride===2&&!goal){
-  const yaw=actor.body.rotation.y,prior=vx*Math.sin(yaw)+vz*Math.cos(yaw)
-  const next=bikeStep(p.x,p.z,yaw,prior,dx,dz,dt/ticks,(x,z,h)=>{
-   if(!drivingClear(x,z,h))return false
-   const shape=vehicleBody(x,z,h-pi/2,true),before=vehicleBody(p.x,p.z,yaw-pi/2,true)
-   for(const person of pedestrians){
-    if(Math.abs(person.x-x)>3||Math.abs(person.z-z)>3)continue
-    const gap=vehicleDistance(person.x,person.z,shape)
-    if(gap<.35&&gap<vehicleDistance(person.x,person.z,before)-1e-6)return false
-   }
-   return true
-  },equipment.bike,weatherNow()===1)
-  p.x=next.x;p.z=next.z;actor.body.rotation.y=next.yaw
-  vx=Math.sin(next.yaw)*next.speed;vz=Math.cos(next.yaw)*next.speed
-  speedNow=Math.abs(next.speed)
-  if(next.hit>2)impact(next.hit)
+  if(!accepted){
+   impact(Math.abs(drive.speed))
+   drive.speed=drive.slip=drive.yawRate=vx=vz=speedNow=0;braking=true
+  }
   continue
- }
- if(ride&&!goal){
- const sub=dt/ticks,angle=actor.body.rotation.y
- const prior=vx*Math.sin(angle)+vz*Math.cos(angle)
- const throttle=T.MathUtils.clamp(-b,-1,1)
- const sport=ride===1&&equipment.car==='coupe',wagon=ride===1&&equipment.car==='estate'
- const grip=weatherNow()===1?(wagon?.93:.8):1
- const desired=throttle*(throttle<0?6:sport?19:wagon?16:17.5)
- const accel=(braking?(wagon?28:sport?24:22):throttle?(sport?14:wagon?9:10):7)*grip
- const speed=prior+T.MathUtils.clamp(desired-prior,-accel*sub,accel*sub)
- const turn=steering*T.MathUtils.clamp(speed/4,-1,1)*(2.24-.052*Math.abs(speed))*grip*(sport?1.11:wagon?.94:1)
- if(turn&&drivingClear(p.x,p.z,angle+turn*sub))actor.body.rotation.y=angle+turn*sub
- vx=Math.sin(actor.body.rotation.y)*speed;vz=Math.cos(actor.body.rotation.y)*speed
- speedNow=Math.abs(speed)
- if(speedNow>.012){
- const before=vehicleBody(p.x,p.z,angle-pi/2)
- const after=vehicleBody(p.x+vx*sub,p.z+vz*sub,actor.body.rotation.y-pi/2)
- const collision=pedestrians.some(r=>{
-  if(Math.abs(r.x-p.x)>3.5||Math.abs(r.z-p.z)>3.5)return false
-  const gap=vehicleDistance(r.x,r.z,after)
-  return gap<(r.kind==='person'?.34:.28)&&gap<vehicleDistance(r.x,r.z,before)-1e-6
- })
- if(!collision){
- if(drivingClear(p.x+vx*sub,p.z,actor.body.rotation.y))p.x+=vx*sub;else{impact(Math.abs(vx));vx*=-.28}
- if(drivingClear(p.x,p.z+vz*sub,actor.body.rotation.y))p.z+=vz*sub;else{impact(Math.abs(vz));vz*=-.28}
- }else{vx=vz=speedNow=0;actor.body.rotation.y=angle;braking=true}
- }
- continue
  }
  if(a||b){goal=null;auto=null;path=[]}
  if(!goal&&!ride){
