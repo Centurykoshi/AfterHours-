@@ -53,13 +53,16 @@ function followVehicle(p,t){
  let clear=distance
  const minArm=bike?2.05:2.85
  for(let d=minArm;d<distance;d+=.34){
-  if(!stand(p.x-s*d,p.z-c*d,false,.27)){clear=Math.max(minArm,d-.4);break}
+  const x=p.x-s*d,z=p.z-c*d
+  // Street canopies extend far beyond the trunk used for road collisions.
+  const tx=Math.abs(x-32*Math.round(x/32))-10,tz=z-10-24*Math.round((z-10)/24)
+  if(tx*tx+tz*tz<4.84||!stand(x,z,false,.44)){clear=Math.max(minArm,d-.4);break}
  }
  boom=boom?Math.min(clear,boom+(clear-boom)*t):clear
  const height=(bike?2.92:3.05)+lift*2.75+orbit+(distance-boom)*.49+(rides[ride]?.spring||0)*.52
  chase.position.set(p.x-s*boom,height,p.z-c*boom)
  const look=drive.yawRate*Math.min(speedNow,9)*.036
- const ahead=(bike?1.65:2.1)+lift*.7+Math.min(speedNow,18)*.13
+ const ahead=((bike?1.65:2.1)+lift*.7+Math.min(speedNow,18)*.13)*Math.min(1,boom/(bike?4.65:6.35))
  chase.lookAt(p.x+s*ahead+c*look,(bike?1.28:.84)-(portrait?.60:0),p.z+c*ahead-s*look)
  chase.updateMatrixWorld()
 }
