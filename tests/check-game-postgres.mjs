@@ -3,8 +3,8 @@ import {createGameService,hashCredential,randomSeatCredential} from '../server/g
 const t=await makeTestDb(),store=createPrismaRoomStore(t.prisma),{processAction:rawCall}=createGameService(store,{allowSolo:true}),call=m=>rawCall(m?.type==='create'&&!m.createClaim?{...m,createClaim:randomSeatCredential()}:m?.type==='join'&&!m.key&&!m.joinClaim?{...m,joinClaim:randomSeatCredential()}:m),action=(u,type,p={})=>call({code:u.code,key:u.key,index:0,type,...p});
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++},ok=x=>{assert(x);n++},err=async p=>eq((await p).type,'error');
 const cases=JSON.parse(readFileSync(new URL('../server/cases.json',import.meta.url),'utf8'));
-const before=t.calls;for(const m of [null,[],{}, {type:'create',id:13,solo:false},{type:'create',id:0,solo:'false'},{type:'sync',code:'BAD'}, {type:'menu',unexpected:true},{type:'walk',code:'ABCDEF',key:'invalid',index:0,pos:[0,0,0,0]},{type:'murder-vote',code:'ABCDEF',key:randomSeatCredential(),index:0,suspect:'x',motive:'x',falseAlibi:'x',proofIds:['x','x']}])await err(call(m));
-eq(t.calls,before);eq((await call({type:'menu',index:-1})).cases.length,13);eq(t.calls,before);
+const before=t.calls;for(const m of [null,[],{}, {type:'create',id:15,solo:false},{type:'create',id:0,solo:'false'},{type:'sync',code:'BAD'}, {type:'menu',unexpected:true},{type:'walk',code:'ABCDEF',key:'invalid',index:0,pos:[0,0,0,0]},{type:'murder-vote',code:'ABCDEF',key:randomSeatCredential(),index:0,suspect:'x',motive:'x',falseAlibi:'x',proofIds:['x','x']}])await err(call(m));
+eq(t.calls,before);eq((await call({type:'menu',index:-1})).cases.length,15);eq(t.calls,before);
 const network=createGameService(store).processAction;await err(network({type:'create',id:9,solo:true,createClaim:randomSeatCredential()}));eq(t.calls,before);
 const first=await call({type:'create',id:9,solo:false,avatar:1,index:-1});eq(first.type,'room');ok(/^[A-HJ-NP-Z2-9]{6}$/.test(first.code));ok(/^[A-Za-z0-9_-]{43}$/.test(first.key));eq(first.seat,0);
 const concurrent=await Promise.all([call({type:'join',code:first.code,index:-1}),call({type:'join',code:first.code,index:-1})]);eq(concurrent.filter(x=>x.type==='room').length,1);eq(concurrent.filter(x=>x.type==='error').length,1);const partner=concurrent.find(x=>x.type==='room');eq(partner.seat,1);ok(partner.key!==first.key);
@@ -33,6 +33,21 @@ for(const solo of [true,false])for(const [id,b] of cases.entries()){
 }
 // Exact PostgreSQL constraints reject raw/plain/numeric credentials, invalid code and version.
 for(const state of [{code:'ABCDEF',keys:['plain']},{code:'ABCDEF',keys:[]},{code:'ABCDEF',keys:['a'.repeat(64),'a'.repeat(64)]},{code:'ABCDEF',keys:[1e63]},{code:'ZZZZZZ',keys:['a'.repeat(64)]}]){await assert.rejects(t.db.query('INSERT INTO public.after_hours_rooms(code,state,version,expires_at) VALUES($1,$2::jsonb,0,$3)',['ABCDEF',JSON.stringify(state),new Date(Date.now()+1000)]),e=>e.code==='23514');n++;}
+for(const id of [13,14]){
+ const file=await call({type:'create',id,solo:true})
+ eq(file.type,'room')
+ eq(file.id,id)
+ const page=file.pages[0]
+ eq(page.interviews.length,2)
+ eq(page.spots.length,6)
+ ok(!page.answers)
+ for(const topic of page.interviews){
+  ok(topic.venue>=14&&topic.venue<=16)
+  const heard=await action(file,'interview',{topic:topic.id})
+  eq(heard.type,'room')
+  ok(heard.pages[0].interviews.find(t=>t.id===topic.id).claim)
+ }
+}
 await t.db.close();
 const cap=await makeTestDb(),capStore=createPrismaRoomStore(cap.prisma,{maxActiveRooms:2});let clock=1_800_000_000_000;const rawCS=createGameService(capStore,{clock:()=>clock}).processAction,cs=m=>rawCS(m.type==='create'?{...m,createClaim:randomSeatCredential()}:m);
 const rooms=await Promise.all([cs({type:'create',id:0,solo:false}),cs({type:'create',id:9,solo:false}),cs({type:'create',id:1,solo:false})]);eq(rooms.filter(x=>x.type==='room').length,2);eq(rooms.filter(x=>x.type==='error').length,1);const old=rooms.find(x=>x.type==='room');clock+=86_400_001;await err(cs({type:'sync',code:old.code,key:old.key}));eq((await cs({type:'create',id:9,solo:false})).type,'room');eq(Number((await cap.db.query('SELECT count(*) AS n FROM public.after_hours_rooms')).rows[0].n),1);await cap.db.close();
