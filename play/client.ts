@@ -1,3 +1,4 @@
+import {careerDesk} from './career.js'
 import {watchDesk} from './watch.js'
 import {profile,fieldBook,fieldDelta,mergeDesk} from './field.js'
 import {announce,recordedLine,voiceButton,stopRecording} from './recordings.js'
@@ -9,7 +10,7 @@ import {createRoomText,mountRoomText} from './room-text.js'
 import {makePendingSeatClaims} from './pending-seat-claim.mjs'
 import {venues} from './venues.js'
 import {fx,tune,readAloud,stopReading} from './audio.js'
-import {lighting,repair,start,update,place,mapData,travel,life,watchScene,switchView,firstPerson,cameraLabel} from './world.js'
+import {courier,dress,lighting,repair,start,update,place,mapData,travel,life,watchScene,switchView,firstPerson,cameraLabel} from './world.js'
 const $=(s:string)=>document.getElementById(s) as any
 const panel=$('panel'),current=()=>room.pages.at(-1)
 let room,avatar=0,timer,pending=null,mode='',busy=false,transportMode='local',pollBusy=false,onlineFailed=false,onlineLast=0,moveSeq=-1
@@ -403,8 +404,10 @@ async function workSurface(request){
   host.querySelector('button').onclick=read
  }
 }
-const nightWatch=watchDesk({get:()=>room,show,panel,send,fx,mapData,travel,watchScene,setWaypoint,tell,readAloud})
+const career=careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setWaypoint})
+const nightWatch=watchDesk({career,get:()=>room,show,panel,send,fx,mapData,travel,watchScene,setWaypoint,tell,readAloud})
 function interact(kind,r){
+ if(kind==='career')return career.open(r)
  if(kind==='night')return nightWatch.open(r)
 
  if(kind==='murder-examine'){if(room?.story&&r?.recordId)return profile(r.recordId)?workSurface(r):send('murder-examine',r);return}
@@ -505,7 +508,7 @@ function setWaypoint(w){
  paintMiniMap()
 }
 function navigationPins(d,a){
- const pins=[...nightWatch.pins()]
+ const pins=[...nightWatch.pins(),...career.atlas()]
  if(room?.story){
  for(const l of room.story.locations){const p=storyDestination(room,l);if(p){p.kind='case';p.detail+=' · Known investigation location';pins.push(p)}}
  }else d.houses.forEach(([x,z],i)=>{
@@ -520,7 +523,7 @@ function navigationPins(d,a){
  }
  pins.push({id:'home',kind:'home',label:'Home',detail:'Your house',x:d.home[0],z:d.home[1]+4.15})
  for(const v of d.rides.slice(1))pins.push({id:'ride-'+(v.id??v.label),kind:'vehicle',label:v.label,detail:room?.solo?'Your transport':v.owner===null?'Shared transport · available':v.owner===room?.seat?'Shared transport · yours':'Shared transport · partner driving',x:v.x,z:v.z})
- for(const [label,x,z] of [['Lotus Pond',32,26],['North End',0,-116],['Market',64,3],['West End',-160,3],['South End',0,124]])pins.push({id:'district-'+label,kind:'district',label,detail:'Town landmark',x,z})
+ for(const [label,x,z] of [['Lotus Pond',32,26],['North End',0,-116],['West End',-160,3],['South End',0,124]])pins.push({id:'district-'+label,kind:'district',label,detail:'Town landmark',x,z})
  return pins
 }
 function mapBackground(d){
@@ -712,10 +715,11 @@ function map(){
  let d=mapData(),pins=navigationPins(d,current());let category='all',mapSig=''
  const currentWaypoint=readWaypoint()
  mapChoice=currentWaypoint?{...currentWaypoint,id:'waypoint-selection',kind:'point',detail:'Your waypoint'}:pins.find(p=>p.kind==='lead'||p.kind==='witness')||pins[0]
- show('map','<small>Town survey · Sheet I</small><h2>Lantern Quay</h2><div class="map-layout"><section class="map-sheet"><div class="atlas-window"><canvas id="atlas" width="1248" height="792" aria-label="Town map; north is up. Choose a destination from the list for keyboard access."></canvas></div><div class="map-key"><button id="map-zoom">Zoom in</button><span><i class="key-lead"></i> Case lead / witness</span><span><i class="key-venue"></i> Interior</span><span><i class="key-player"></i> You</span><span><i class="key-partner"></i> Partner</span></div><p id="map-location"></p></section><aside class="map-aside"><input type="search" id="town-search" aria-label="Search destinations" placeholder="Find a place or witness"><div id="map-filters" class="tools" aria-label="Map filters"></div><div id="dest" role="list"></div><section class="map-selected"><small>Selected destination</small><h3 id="map-choice"></h3><p id="map-detail"></p><div class="tools"><button id="map-waypoint">Set waypoint</button><button id="map-travel" class="hot">Fast travel</button></div><button id="map-clear">Clear waypoint</button></section></aside></div><p class="map-help">Zoom in for street-level names. Select a symbol or a name to travel, or mark a point for your compass.</p>')
+ show('map','<small>Town survey · Sheet I</small><h2>Lantern Quay</h2><div class="map-layout"><section class="map-sheet"><div class="atlas-window"><canvas id="atlas" width="1248" height="792" aria-label="Town map; north is up. Choose a destination from the list for keyboard access."></canvas></div><div class="map-key"><button id="map-zoom">Zoom in</button><button id="map-career">Fish &amp; trade</button><span><i class="key-lead"></i> Case lead / witness</span><span><i class="key-venue"></i> Interior</span><span><i class="key-player"></i> You</span><span><i class="key-partner"></i> Partner</span></div><p id="map-location"></p></section><aside class="map-aside"><input type="search" id="town-search" aria-label="Search destinations" placeholder="Find a place or witness"><div id="map-filters" class="tools" aria-label="Map filters"></div><div id="dest" role="list"></div><section class="map-selected"><small>Selected destination</small><h3 id="map-choice"></h3><p id="map-detail"></p><div class="tools"><button id="map-waypoint">Set waypoint</button><button id="map-travel" class="hot">Fast travel</button></div><button id="map-clear">Clear waypoint</button></section></aside></div><p class="map-help">Zoom in for street-level names. Select a symbol or a name to travel, or mark a point for your compass.</p>')
  const atlas=$('atlas');atlas.style.cursor='crosshair'
  const search=$('town-search')
  search.oninput=()=>{mapChoice=visible()[0]||null;refresh()}
+ $('map-career').onclick=()=>career.open()
  $('map-zoom').onclick=()=>{
   const large=atlas.classList.toggle('enlarged')
   refresh()
@@ -885,7 +889,7 @@ async function chooseInvestigation(){
 }
 
 $('leave').onclick=()=>{
- show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-camera">'+cameraLabel()+' · C</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
+ show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-camera">'+cameraLabel()+' · C</button><button class="hot" id="menu-career">Town life · Fish &amp; trade</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
  for(const action of ['radio','zoom'])$('menu-'+action).onclick=()=>{panel.close();$(action).click()}
  if(mapData().ride){
   const horn=document.createElement('button');horn.textContent='Sound horn · H'
@@ -894,6 +898,7 @@ $('leave').onclick=()=>{
  }
  listenButton($('page').querySelector('.case-menu-actions'),'Radio briefing','Lantern Quay dispatch. '+room.title+'. '+$('objective').textContent+'. '+$('clock').textContent)
  $('menu-camera').onclick=()=>{panel.close();switchView();if(firstPerson())tell('Drag to look around · C or Menu to switch back')}
+ $('menu-career').onclick=()=>career.open()
  $('menu-watch').onclick=()=>nightWatch.open()
  $('menu-cases').onclick=chooseInvestigation
  $('menu-hint').onclick=pocketHint
@@ -1068,7 +1073,7 @@ function receive(r,freshClaim=false){
  room=r
  if(fieldChanged){mergeDesk(r);$('bench')?.refresh?.()}
  if((switched||!old)&&r.story&&!r.solo)void flushDesk()
- bindRoomText(r);update(r);nightWatch.update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
+ bindRoomText(r);update(r);career.update(r);nightWatch.update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
  const a=current(),n=a.spots.filter(s=>s.found).length
  if((!old||switched)&&r.title==='Dead Air'&&r.pages.length===1)fx('ring')
  if(!old){

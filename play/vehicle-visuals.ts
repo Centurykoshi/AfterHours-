@@ -84,9 +84,22 @@ function mergeStatic(parent){
  }
  for(const b of buckets.values()){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(b.n,3));g.setIndex(b.i);g.computeBoundingSphere();const m=new T.Mesh(g,b.mat);m.castShadow=b.castShadow;m.receiveShadow=true;parent.add(m)}
 }
-function bikeModel(color,night){
+function bikeModel(color,night,style){
  const g=new T.Group(),body=group(g),silver=steel,head=night?gold:'#f6e1ad'
 
+ if(style==='tour'){
+  for(const side of [-1,1]){
+   box(body,-.78,.78,side*.34,.56,.43,.24,leather)
+   box(body,-.78,1,side*.34,.59,.08,.27,color)
+   box(body,-.78,.85,side*.47,.11,.08,.02,chrome)
+  }
+  box(body,-1,1.08,0,.49,.07,.57,steel)
+  box(body,-1,1.24,0,.42,.32,.45,leather)
+ }else if(style==='racer'){
+  ball(body,.68,1.1,0,.32,.28,.3,color)
+  box(body,.69,1.31,0,.12,.29,.36,glass).rotation.z=.46
+  box(body,-.79,1.07,0,.57,.18,.4,color).rotation.z=-.22
+ }
  wheel(g,-.88,.44,0,.43,.19,true,-1,false)
  const front=wheel(g,.88,.44,0,.43,.17,true,1,true).pivot
  const fork=group(front,-.88,-.44,0)
@@ -253,8 +266,8 @@ function instantiate(key,create){
  return g
 }
 export function createCarVisual(color,own,variant,night){return instantiate(`car/${color}/${own}/${variant}/${night}`,()=>carModel(color,own,variant,night))}
-export function createBikeVisual(color,night){
- const frame=instantiate(`bike/${color}/${night}`,()=>bikeModel(color,night))
+export function createBikeVisual(color,night,style="moto"){
+ const frame=instantiate(`bike/${color}/${night}/${style}`,()=>bikeModel(color,night,style))
  const root=new T.Group()
  root.add(frame)
  const contacts=[-.88,.88].map(x=>{

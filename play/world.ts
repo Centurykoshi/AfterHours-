@@ -1,3 +1,4 @@
+import {shop as outfitShop} from './career-rules.mjs'
 import {atmosphere} from './atmosphere.js'
 import {target as watchTarget} from './watch-rules.mjs'
 import {durableSession as sessionStorage} from './local-storage.js'
@@ -299,7 +300,8 @@ function room(i){
 function detective(girl){
  maker=actors
  const coat=girl?'#ec9a23':'#21627a',skin=girl?'#cd8057':'#aa6041',hair=girl?'#4e262a':'#292434'
- let head,helmet
+ let head,helmet,specs
+ const fabric=[],scarves=[]
  const limbs=[]
  const body=local(0,0,0,()=>{
  shade(0,0,.57,.39,'#725442')
@@ -309,18 +311,18 @@ function detective(girl){
  box(0,-.55,.06,.27,.23,.42,choc)
  })
  const arm=local(s*.398,1.23,0,()=>{
- cyl(0,-.25,0,.134,.53,coat,8,1.1)
+ fabric.push(cyl(0,-.25,0,.134,.53,coat,8,1.1))
  ball(0,-.56,0,.124,.15,.13,skin)
  cyl(0,-.46,0,.145,.1,choc,8)
  })
  arm.rotation.z=s*.12;limbs.push(leg,arm)
  }
- cyl(0,.97,0,.419,.87,coat,10,.79)
+ fabric.push(cyl(0,.97,0,.419,.87,coat,10,.79))
  cyl(0,.91,0,.411,.092,choc,10,.96)
  box(0,.91,.39,.13,.1,.033,brass)
  for(let y of [.72,1.05,1.18])ball(.07,y,.388,.035,.035,.04,choc)
- cyl(0,1.37,0,.354,.21,girl?red:cream)
- box(-.17,1.19,.35,.143,.44,.08,girl?red:cream).rotation.z=-.28
+ scarves.push(cyl(0,1.37,0,.354,.21,girl?red:cream),box(-.17,1.19,.35,.143,.44,.08,girl?red:cream))
+ scarves[1].rotation.z=-.28
  head=local(0,0,0,()=>{
  ball(0,1.82,.035,.47,.523,.442,skin,1)
  ball(0,1.98,-.104,.51,.49,.467,hair,1)
@@ -329,6 +331,15 @@ function detective(girl){
  ball(.44*s,1.8,.03,.089,.137,.108,skin)
  if(girl)ball(.388*s,1.94,.123,.149,.37,.234,hair,1)
  }
+ specs=local(0,1.83,.486,()=>{
+  for(const side of [-1,1]){
+   cyl(side*.16,0,0,.138,.044,brass,12).rotation.x=pi/2
+   cyl(side*.16,0,.026,.112,.018,navy,12).rotation.x=pi/2
+   beam([side*.28,0,0],[side*.46,0,-.43],.028,brass)
+  }
+  box(0,0,0,.12,.035,.034,brass)
+ })
+ specs.visible=false
  ball(.019,1.74,.477,.063,.059,.05,skin)
  if(girl){
  ball(-.14,2.17,.3,.36,.171,.17,hair,1).rotation.z=.23
@@ -354,9 +365,36 @@ function detective(girl){
  })
  const shadow=body.children[0],rig=new T.Group()
  rig.add(...body.children.slice(1));body.add(rig)
- return {body,limbs,shadow,rig,head,helmet}
+ for(const o of [...fabric,...scarves,...specs.children])o.userData.original=o.material
+ return {body,limbs,shadow,rig,head,helmet,fabric,scarves,specs}
 }
 const people=[detective(true),detective(false)]
+let equipment={car:'sedan',bike:'moto',trim:'brass'}
+const paintFor=id=>outfitShop[equipment.trim][4]||outfitShop[id][4]
+const dyed=new Map()
+function dye(o,color){
+ if(!color){o.material=o.userData.original;return}
+ if(!dyed.has(color)){const mat=o.userData.original.clone();mat.color.set(color);dyed.set(color,profile(mat,0))}
+ o.material=dyed.get(color)
+}
+export function dress(gear){
+ for(const person of people){
+  const own=person===actor
+  for(const o of person.fabric)dye(o,own&&outfitShop[gear.coat][4])
+  for(const o of person.scarves)dye(o,own&&outfitShop[gear.scarf][4])
+  person.specs.visible=own&&gear.eyes!=='bare'
+  for(const i of [0,3])dye(person.specs.children[i],gear.eyes==='shades'?choc:null)
+ }
+ for(const [i,slot] of [[1,'car'],[2,'bike']]){
+  const r=rides[i]
+  if(equipment[slot]===gear[slot]&&equipment.trim===gear.trim)continue
+  r.obj?.removeFromParent();r.obj=null
+  r.label=outfitShop[gear[slot]][0]
+ }
+ equipment={...gear}
+ dirty=true
+ if(state)signs()
+}
 let me=0,state=null,partner=null,send,inspect,actor=people[0],moving=false
 let goal=null,path=[],auto=null,near=null,zoom=1,dirty=true,steps=0,lastSent=0,lastPos='',areaSerial=0
 const pointer=new T.Vector3(),focus=new T.Vector3(),target=new T.Vector3(),keys=new Set<string>()
@@ -411,8 +449,8 @@ const movingObjects=[...pedestrians,...pebbles,...traffic,...rides.slice(1)]
 const dynamic=new T.Group()
 actors.add(dynamic)
 const silver='#cccebf',rubber='#1e2430'
-function parked(x,z,color,own=false){
- const variant=own?0:Math.max(0,coatColors.indexOf(color))%3
+function parked(x,z,color,own=false,model='sedan'){
+ const variant=own?['sedan','estate','coupe'].indexOf(model):Math.max(0,coatColors.indexOf(color))%3
  const g=createCarVisual(color,own,variant,night);g.position.set(x,0,z);maker.add(g);return g
 }
 let shake=0,cooldown=0,bump=0
@@ -485,7 +523,7 @@ function streetProps(x,z,k){
  pot(x+1.68,z,k%3?red:brass)
 }
 function bike(){
- const g=createBikeVisual(red,night);maker.add(g);return g
+ const g=createBikeVisual(paintFor(equipment.bike),night,equipment.bike);maker.add(g);return g
 }
 function pet(cat){
  const c=cat?'#e48a37':'#975438'
@@ -527,6 +565,11 @@ function garden(x,z){
  }
  for(let i of [-1,1]){tree(x+i*11,z,1.17,pine);tree(x+i*7,z-5,1.32,lime)}
  box(x,.17,z+4.29,3,.28,3,timber)
+ for(let j=0;j<6;j++)box(x,.32,z+3.05+j*.48,3,.05,.448,stone)
+ for(const i of [-1,1])cyl(x+i*1.35,.56,z+3,.12,1.1,timber)
+ beam([x+1,.35,z+4.4],[x+.65,1.83,z+2.1],.06,choc)
+ beam([x+.65,1.83,z+2.1],[x+.6,.09,z+1.6],.015,cream)
+ ball(x+.6,.13,z+1.6,.11,.14,.11,red)
 }
 // Stream complete street blocks in front of the camera. Meshes stay resident in the overlap.
 const chunks=new Map()
@@ -607,6 +650,16 @@ function buildBlock(tile){
  if(night)disc(x+s*12,.065,z-.6,1.38,.88,'!#dba966')
  landscape(x+s*10,z+10,1.03,[pine,leaf,lime,'#cb6e34'][(k+s+4)%4])
  }
+ if(x===64&&z===24)local(x,0,z+8.35,()=>{
+  box(0,.56,0,4.2,1.1,1.38,timber);box(0,1.12,0,4.45,.13,1.54,stone)
+  for(let i of [-1,1])cyl(i*1.91,1.46,0,.08,2.92,choc)
+  for(let i=-4;i<=4;i++){
+   box(i*.52,2.8,0,.526,.15,2.3,i%2?cream:red).rotation.x=-.13
+   box(i*.52,2.53,-1.1,.526,.3,.08,i%2?cream:red)
+   ball(i*.38,1.28,.04,.14,.105,.53,i%2?aqua:cream)
+  }
+  local(0,0,.98,()=>{citizen(8).rotation.y=pi})
+ })
  streetProps(x+4,z+8.3,k)
  if(k%3===0)parked(x+8,z+5.15,coatColors[k%5])
  }
@@ -774,6 +827,7 @@ function stand(x,z,actorOccupancy=false,margin=null){
  const col=Math.round(x/32),row=Math.round(z/24),X=x-col*32,Z=z-row*24
  if(Math.abs(x)>206||Math.abs(z)>130)return false
  const b=margin??(isCar(ride)?1.23:ride?.65:.32),k=(col+6)*11+row+5
+ if(Math.abs(x-64)<2.15+b&&z>31.66-b&&z<33.75+b)return false
  if(Math.abs(X)<13&&Z<0&&Z>-12){
  if(!col&&!row&&houses.some(([a,c])=>Math.abs(x-a)<3.39+b&&Math.abs(z-c)<2.57+b))return false
  if(water.has(k))return (X/10)**2+((Z+6)/5)**2>1&&!(Math.abs(Math.abs(X)-11)<.7&&Math.abs(Z+6)<1)
@@ -874,6 +928,9 @@ function tickWatch(t){
 }
 
 function townSigns(){
+ if(parcelStop&&nearBy(parcelStop.x,parcelStop.z))marker(parcelStop.x+1.7,parcelStop.z,2.3,'Deliver order',()=>handle('career','Quay'),'object')
+ if(nearBy(64,30.65))marker(64,30.65,2.7,'Quay Market',()=>handle('career','Market'),'door')
+ for(const p of parks)if(nearBy(p.x,p.z))marker(p.x,p.z+5.84,1.85,'Fish · Pier',()=>handle('career','Fish'),'object')
  for(const v of venues)if(nearBy(v.x,v.z))marker(v.x,v.z+4.16,2.6,v.name,()=>enter(v.id),'door')
 
  marker(0,21.65,2.1,'Home',()=>enter(3),'door')
@@ -1049,6 +1106,7 @@ function updateTown(dt,now){
  else if(human)r.obj=citizen(r.k+(r.friend?3:0))
  else if(animal)r.obj=pet(r.kind==='cat')
  else if(r===rides[2])r.obj=bike()
+ else if(r===rides[1])r.obj=parked(0,0,paintFor(equipment.car),true,equipment.car)
  else r.obj=parked(0,0,vehicle?(r.id===3?aqua:red):coatColors[r.k%6],!!vehicle)
  }
  const o=r.obj;o.visible=true
@@ -1140,11 +1198,14 @@ export function mapData(){
  const caseLocationAnchors=murder?state.story.locations.map(l=>({...murderCityAnchor(l.area,venues),area:l.area,id:l.id,title:l.title})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)):[]
  return {lots,parks,streets,rides:[null,...availableRides()],p:actor.body.position,area,houses:mappedHouses,home,names:names[state.id],partner,facing:actor.body.rotation.y,ride,damage,caseLocationAnchors}
 }
-export function travel(x,z){
+let parcelStop=null,onTrip=null
+export function courier(stop,callback){parcelStop=stop;onTrip=callback;if(state)signs()}
+export function travel(x,z,restore=false){
  if(shared()&&(ride||vehiclePending)){handle('parkFirst',null);return false}
  if(ride){mount(0);if(ride)return false}
  const target=validTravelDestination(x,z,(a,c)=>stand(a,c,true))
  if(!target){handle('travelBlocked',null);return false}
+ if(!restore&&parcelStop)onTrip?.()
  if(area>=0){area=-1;dynamic.visible=true;zoom=1;resize()}
  actor.body.position.set(target[0],0,target[1]);goal=null;path=[];auto=null;freeze='';refreshTown();signs();follow(1)
  return true
@@ -1630,7 +1691,7 @@ export function update(r){
   if(saved){hour=saved.hour;hygiene=saved.hygiene;rest=saved.rest;if(!shared()){damage=saved.damage||0;for(let i of [1,2])if(saved.vehicles?.[i])Object.assign(rides[i],saved.vehicles[i])}}
   ride=0;enter(-1);actor.body.position.x=me?.85:-.85
   if(shared()){syncSharedVehicles(r,{fresh:true})}
-  else if(saved){if(saved.area>=0)enter(saved.area,true);else travel(saved.x,saved.z)}
+  else if(saved){if(saved.area>=0)enter(saved.area,true);else travel(saved.x,saved.z,true)}
  }else{
   if(shared())syncSharedVehicles(r)
   if(switched){

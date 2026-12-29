@@ -8,7 +8,7 @@ const seal=t=>'<small class="nw-seal">'+esc(t)+'</small>'
 const card=(t,body,k='')=>'<article class="nw-card '+k+'">'+title(t)+body+'</article>'
 const row=body=>'<div class="nw-row">'+body+'</div>'
 const note=line=>'<p class="nw-note">'+esc(line)+'</p>'
-export function watchDesk({get,show,panel,send,fx,mapData,travel,watchScene,setWaypoint,tell,readAloud}){
+export function watchDesk({career,get,show,panel,send,fx,mapData,travel,watchScene,setWaypoint,tell,readAloud}){
  let s=freshWatch(),raw=null,key='',page='Cases',pending=false,skew=0,nextCheck=0,lastUpdate=0,buttons=[],focus=-1
  let draft='',sequence=[],frame=0,frequency=880,peek=[],pairs=[],busyPair=false,round=-1,error='',tracked=false,arrival=null
  const track=$('watch-track')
@@ -227,7 +227,8 @@ export function watchDesk({get,show,panel,send,fx,mapData,travel,watchScene,setW
   const line=game?.kind==='cast'
   const table=game?.kind==='deal'
   return title('Off duty','Earn coins for your office, or take a companion home.')+
-   card('Lotus Pond',at(10)?(line?'<div class="nw-water"><span id="nw-float">│</span></div><p id="nw-bite" role="status">Wait for a bite…</p>'+action('Reel in','reel','','','hot'):action('Cast line','cast','','','hot'))+
+   card('Town life',note('Land fish for the market, buy rides and dress your detective. Your career carries across cases.')+btn('Fishing & market',()=>career.open(),'hot'))+
+   card('Lotus Pond · quick cast',at(10)?(line?'<div class="nw-water"><span id="nw-float">│</span></div><p id="nw-bite" role="status">Wait for a bite…</p>'+action('Reel in','reel','','','hot'):action('Cast line','cast','','','hot'))+
    (!s.adopted?row(action('Adopt cat','adopt','Cat')+action('Adopt dog','adopt','Dog')):note('Your '+s.adopted.toLowerCase()+' is at home.')):trip(10))+
    note('Longest catch · '+s.best+' cm. Species · '+(s.stock.map(i=>fish[i]).join(', ')||'None yet'))+
    card('South Arcade · Find the pairs',!at(9)?trip(9):table?'<div class="nw-pairs">'+game.cards.map((v,i)=>btn(pairs.includes(i)||peek.includes(i)?['Moon','Bell','Star','Key'][v]:'? '+(i+1),()=>{
