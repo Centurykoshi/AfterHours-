@@ -6,15 +6,17 @@ export const fish=[
 ]
 export function fight(s,r,log){
  let tension=.24,distance=0,broken=false
- const goal=6.5+r.id*.25
+ const goal=7+r.id*.28
  for(let i=0;i<log.length;i++){
   const held=Number(log[i])/9
-  const pull=force({...r,step:i})*.044
+  const surge=(i+Math.floor(r.seed/11))%10<3
+  const pull=force({...r,step:i})*.033+(surge?.258:-.081)
   tension=Math.max(0,tension+held*.44+pull-.285)
   if(tension>lineLimit(s)/8){broken=true;break}
   distance+=held
+  if(distance>=goal)break
  }
- return {tension:tension*8/lineLimit(s),progress:distance/goal,broken}
+ return {tension:tension*8/lineLimit(s),progress:distance/goal,broken,surge:(log.length+Math.floor(r.seed/11))%10<3}
 }
 export const shop={
  neutral:['Limestone','wall',0,0],dusk:['Rosewood','wall',55,0,'#7d4b54'],fern:['Evergreen','wall',75,0,'#326258'],

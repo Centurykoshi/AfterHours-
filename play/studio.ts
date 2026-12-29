@@ -1,14 +1,17 @@
+import {renderer as cpuRenderer} from './render.js'
 import * as T from 'three'
 import {createCarVisual,createBikeVisual} from './vehicle-visuals.js'
 import {previewDetective} from './world.js'
 import {fight,shop} from './career-rules.mjs'
-let renderer,previous
+let renderer,previous,noGPU=false
 export function studio(el,s,item,finish){
  if(previous)previous()
  if(!el)return
  const live=!!finish,scene=new T.Scene(),camera=new T.PerspectiveCamera(35,2,.01,80)
  const canvas=el.querySelector('canvas'),ctx=canvas.getContext('2d')
- try{renderer??=new T.WebGLRenderer({antialias:true,alpha:true});renderer.setSize(720,300)}catch{}
+ if(!noGPU)try{renderer??=new T.WebGLRenderer({antialias:true,alpha:true});renderer.setSize(720,300)}catch{noGPU=true}
+ const cpu=!renderer?cpuRenderer(canvas,scene,new T.OrthographicCamera()):null,empty=new T.Group()
+ const sky=new Uint32Array(128).fill(live?0xffcbb5ab:0xffc7e5f3)
  camera.aspect=2.4;camera.updateProjectionMatrix()
  scene.add(new T.HemisphereLight(0xfff6df,0xb7cacc,2))
  const sun=new T.DirectionalLight(0xffedc8,2.3);sun.position.set(4,6,3);scene.add(sun)
@@ -27,7 +30,7 @@ export function studio(el,s,item,finish){
   ring=shape(new T.TorusGeometry(.7,.017,5,40),0xffe7ae,0,0,0);ring.rotation.x=Math.PI/2
   rod=shape(new T.CylinderGeometry(.026,.075,1,8),0x704126,0,0,0)
   line=shape(new T.CylinderGeometry(.012,.012,1,6),0xffefd4,0,0,0)
- }else if(renderer){
+ }else{
   const gear={...s.gear},slot=shop[item][1]
   gear[slot]=item
   const paint=shop[gear.trim][4]||shop[item][4]
@@ -64,18 +67,19 @@ export function studio(el,s,item,finish){
     if(start>=(log.length+1)*500){log+=Math.min(9,Math.round(total*9/500));total=0}
    }
    const r=fight(s,s.round,log)
-   if(r.broken||log.length===20){stop();finish(log.padEnd(20,'0'));return}
+   if(r.broken||r.progress>=1||log.length===20){stop();finish(log.padEnd(20,'0'));return}
    const t=now*.002,x=2*Math.sin(t),z=-2.2+4*r.progress
    fish.position.set(x,.05+.09*Math.sin(t*7),z);fish.rotation.y=Math.sin(t)
    ring.position.set(x,0,z);ring.scale.setScalar(1+.19*Math.sin(t*4))
    const tip=new T.Vector3(-1.3+x*.23,2.1-r.tension,1.6)
    span(rod,new T.Vector3(-3,0,3),tip);span(line,tip,fish.position)
-   status.textContent=start?'Tension '+Math.round(r.tension*100)+'% · '+Math.round(r.progress*100)+'% reeled · '+Math.ceil(10-start/1000)+'s':'Hold to start · release to cool the line'
+   status.textContent=start?(r.surge?'Surge! · ':'')+'Tension '+Math.round(r.tension*100)+'% · '+Math.round(r.progress*100)+'% reeled · '+Math.ceil(10-start/1000)+'s':'Hold to start · release to cool the line'
    el.querySelector('meter').value=r.tension
-   if(!renderer){ctx.fillStyle='#397879';ctx.fillRect(0,0,720,300);ctx.beginPath();ctx.moveTo(24,300);ctx.lineTo(200,80+r.tension*80);ctx.lineTo(360+x*94,125+z*42);ctx.strokeStyle='white';ctx.stroke();ctx.fillStyle='gold';ctx.fillRect(346+x*94,120+z*42,32,12)}
+
   }else if(actor)actor.rotation.y=matchMedia('(prefers-reduced-motion: reduce)').matches?.65:now*.0006
   else{canvas.hidden=true;return stop()}
   if(renderer){renderer.render(scene,camera);ctx.drawImage(renderer.domElement,0,0)}
+  else{camera.updateMatrixWorld();cpu.paint(scene,empty,camera,{sky})}
  }
  id=requestAnimationFrame(draw)
 }

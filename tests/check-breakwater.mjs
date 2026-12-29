@@ -32,6 +32,8 @@ assert.throws(()=>next(game,'land','123'))
 next(game,'land','9'.repeat(20))
 assert.equal(game.catches,0)
 next(game,'angle',1)
-next(game,'land','45'.repeat(10))
+let log=''
+while(log.length<20)log+=fight(game,game.round,log).tension<.42?'9':'0'
+next(game,'land',log)
 assert.equal(game.catches,1)
 console.log('Breakwater solo, duo, timed relays, rewards and live fishing passed')
