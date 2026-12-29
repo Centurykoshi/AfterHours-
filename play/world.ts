@@ -4,7 +4,7 @@ import {atmosphere} from './atmosphere.js'
 import {target as watchTarget} from './watch-rules.mjs'
 import {durableSession as sessionStorage} from './local-storage.js'
 import {createCarVisual,createBikeVisual} from './vehicle-visuals.js'
-import {bikeStep,vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep,vehiclesOverlap,vehicleTerrainClear,validTravelDestination,canEnterVehicle} from './vehicle-collision.js'
+import {bikeScale,bikeStep,vehicleBody,vehicleDistance,outsideVehicle,closestVehicleSide,safeVehicleExit,allowVehicleStep,vehiclesOverlap,vehicleTerrainClear,validTravelDestination,canEnterVehicle} from './vehicle-collision.js'
 import {profile} from './lighting.js'
 import {venues} from './venues.js'
 import models from './towers.js'
@@ -55,10 +55,10 @@ function followVehicle(p,t){
   if(!stand(p.x-s*d,p.z-c*d,false,.27)){clear=Math.max(minArm,d-.4);break}
  }
  boom=boom?Math.min(clear,boom+(clear-boom)*t):clear
- const height=(bike?2.62:3.05)+lift*2.75+orbit+(distance-boom)*.49+(rides[ride]?.spring||0)*.52
+ const height=(bike?2.92:3.05)+lift*2.75+orbit+(distance-boom)*.49+(rides[ride]?.spring||0)*.52
  chase.position.set(p.x-s*boom,height,p.z-c*boom)
  const ahead=(bike?1.65:2.1)+lift*.7+Math.min(speedNow,18)*.13
- chase.lookAt(p.x+s*ahead,(bike?1.07:.84)-(portrait?.60:0),p.z+c*ahead)
+ chase.lookAt(p.x+s*ahead,(bike?1.28:.84)-(portrait?.60:0),p.z+c*ahead)
  chase.updateMatrixWorld()
 }
 export function switchView(){
@@ -1173,9 +1173,10 @@ function tyreSurface(x,z){
  if(dx<=12.8&&Math.abs(dz-3.8)<.615)return .0525
  return (dx>=12.8||dz<=3.2) ? .013 : -.01
 }
+const axle=.88*bikeScale, saddleLift=.45+(bikeScale-1)*1.04
 function groundBike(o,r,dt){
  const dx=Math.sin(r.angle),dz=Math.cos(r.angle),m=o.userData
- const front=tyreSurface(r.x+.88*dx,r.z+.88*dz),rear=tyreSurface(r.x-.88*dx,r.z-.88*dz)
+ const front=tyreSurface(r.x+axle*dx,r.z+axle*dz),rear=tyreSurface(r.x-axle*dx,r.z-axle*dz)
  const travel=(r.x-(m.x??r.x))*dx+(r.z-(m.z??r.z))*dz
  const turn=r.angle-(m.angle??r.angle)
  const rate=Math.atan2(Math.sin(turn),Math.cos(turn))/Math.max(.001,dt)
@@ -1183,27 +1184,27 @@ function groundBike(o,r,dt){
  const speed=Math.min(14,Math.abs(travel)/Math.max(.001,dt))
  const target=Math.max(-.34,Math.min(.34,-rate*speed*.018))
  m.lean=(m.lean||0)+(target-(m.lean||0))*(1-Math.exp(-dt*9))
- const steer=Math.max(-.36,Math.min(.36,Math.atan2(1.76*rate,Math.max(3,speed))))
+ const steer=Math.max(-.36,Math.min(.36,Math.atan2(2*axle*rate,Math.max(3,speed))))
  for(const pivot of m.steering)pivot.rotation.y+=(steer-pivot.rotation.y)*(1-Math.exp(-dt*11))
- if(Math.abs(travel)<7)for(const wheel of m.wheels)wheel.rotation.z-=travel/.43
- const pitch=Math.atan2(front-rear,1.76)
+ if(Math.abs(travel)<7)for(const wheel of m.wheels)wheel.rotation.z-=travel/(.43*bikeScale)
+ const pitch=Math.atan2(front-rear,2*axle)
  m.frame.rotation.set(m.lean,0,pitch,'ZXY')
  // Rotate around the tyre contact line, leaving both contact patches flat.
  m.frame.position.y=-.012+.075*Math.abs(Math.sin(m.lean))
- m.contacts[0].position.y=(rear-front)/2+.004
- m.contacts[1].position.y=(front-rear)/2+.004
+ m.contacts[0].position.y=(rear-front)/(2*bikeScale)+.004
+ m.contacts[1].position.y=(front-rear)/(2*bikeScale)+.004
  return (front+rear)/2
 }
 function seatRider(person,bike){
  const rig=person.rig,frame=bike?.userData?.frame
  person.head.visible=!bike;person.helmet.visible=!!bike
  person.shadow.visible=!bike
- if(!bike){rig.position.set(0,0,0);rig.rotation.set(0,0,0);return}
+ if(!bike){for(const limb of person.limbs)limb.scale.y=1;rig.position.set(0,0,0);rig.rotation.set(0,0,0);return}
  const lean=frame?.rotation.x||0,pitch=frame?.rotation.z||0
  person.body.rotation.z=0
- rig.rotation.set(.12-pitch,0,lean,'ZXY')
- rig.position.set(-.55*Math.sin(lean),((bike.position.y||0)-.04-.18*pitch)/.83,-.43)
- person.limbs.forEach((part,i)=>part.rotation.x=i%2?-1.38:-.97)
+ rig.rotation.set(.24-pitch,0,lean,'ZXY')
+ rig.position.set(-.55*bikeScale*Math.sin(lean),((bike.position.y||0)-.04-.29*pitch)/.83,-.40)
+ person.limbs.forEach((part,i)=>{part.scale.y=i%2?1.32:1.1;part.rotation.x=i%2?-1.57:-1.27})
 }
 
 function ridePose(id){
@@ -1218,7 +1219,7 @@ function ridePose(id){
  headTurn=0;yaw=actor.body.rotation.y
  actor.limbs.forEach((limb,i)=>limb.rotation.x=ride===2?(i===0||i===2?-.74:-1.05):0)
  actor.body.visible=!isCar(ride);actor.body.scale.setScalar(ride===2?.83:1)
- actor.body.position.y=ride===2?.45:0
+ actor.body.position.y=ride===2?saddleLift:0
 }
 function applyAuthoritativePosition(r){
  const position=r.position
@@ -1226,7 +1227,7 @@ function applyAuthoritativePosition(r){
  if(owned){
   if(area!==-1){ride=0;enter(-1)}
   stopMotion();ridePose(owned.id)
-  actor.body.position.set(owned.x,owned.id===2?.45:0,owned.z);actor.body.rotation.y=owned.angle
+  actor.body.position.set(owned.x,owned.id===2?saddleLift:0,owned.z);actor.body.rotation.y=owned.angle
  }else{
   ridePose(0)
   if(Array.isArray(position)&&position.length>=4){
@@ -1318,7 +1319,7 @@ function mount(i){
   p.set(point[0],0,point[1])
  }
  stopMotion();ridePose(i)
- if(ride){const r=rides[ride];actor.body.position.set(r.x,ride===2?.45:0,r.z);actor.body.rotation.y=r.angle}
+ if(ride){const r=rides[ride];actor.body.position.set(r.x,ride===2?saddleLift:0,r.z);actor.body.rotation.y=r.angle}
  if((i||oldRide)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
   const diff=(i?origin.sub(actor.body.position):actor.body.position.clone().sub(origin)).applyAxisAngle(up,-(i?actor.body.rotation.y:oldAngle))
   transfer={time:performance.now(),enter:!!i,x:diff.x,z:diff.z,bike:(i||oldRide)===2}
@@ -1333,7 +1334,7 @@ function updateTown(dt,now){
  animateStreet(now,dt);animateIncident(now)
  el('location').textContent=district(p.x,p.z)
  if(ride){
- const r=rides[ride];r.x=p.x;r.z=p.z;r.angle=actor.body.rotation.y;actor.body.position.y=ride===2?.45:0;engine(speedNow,ride===2)}
+ const r=rides[ride];r.x=p.x;r.z=p.z;r.angle=actor.body.rotation.y;actor.body.position.y=ride===2?saddleLift:0;engine(speedNow,ride===2)}
  for(const r of movingObjects){
  if(r.id&&r.label&&!availableRides().includes(r)){if(r.obj)r.obj.visible=false;continue}
  const d=dist(r.x,r.z)
@@ -1749,7 +1750,7 @@ function express(now,dt){
   if(t<1){
    actor.body.visible=true
    const slide=transfer.enter?1-q:-q
-   actor.rig.position.set(transfer.x*slide,Math.sin(q*pi)*.24+q*(transfer.bike?.03:-.22)-(transfer.enter&&transfer.bike?.5*(1-q):0),transfer.z*slide)
+   actor.rig.position.set(transfer.x*slide,Math.sin(q*pi)*.24+q*(transfer.bike?.03:-.22)-(transfer.enter&&transfer.bike?saddleLift*(1-q):0),transfer.z*slide)
    actor.rig.rotation.x=.32*Math.sin(pi*q)
    actor.rig.rotation.z=(transfer.bike?.34:.1)*Math.sin(pi*q)
    actor.limbs[2].rotation.x=-1.22*Math.sin(pi*q)
@@ -1950,7 +1951,7 @@ function loop(now){
  if(state&&visible&&partner){
   const [,x,z,angle]=partner,q=other.body.position,v=rides[otherRide]
   if(otherRide===2&&v&&v.owner===1-state.seat){
-   q.set(v.x,.45,v.z);other.body.rotation.y=v.angle;other.body.scale.setScalar(.83)
+   q.set(v.x,saddleLift,v.z);other.body.rotation.y=v.angle;other.body.scale.setScalar(.83)
    seatRider(other,v.obj)
   }else{
    seatRider(other,null)

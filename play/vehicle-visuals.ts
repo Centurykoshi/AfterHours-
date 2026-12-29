@@ -1,3 +1,4 @@
+import {bikeScale} from './vehicle-collision.js'
 import * as T from 'three'
 
 // Original procedural low-poly vehicle geometry for Lantern Quay. No external
@@ -283,6 +284,7 @@ export function createCarVisual(color,own,variant,night){const o=instantiate(`ca
 export function createBikeVisual(color,night,style="moto"){
  const frame=instantiate(`bike/${color}/${night}/${style}`,()=>bikeModel(color,night,style))
  const root=new T.Group()
+ root.scale.setScalar(bikeScale)
  root.add(frame)
  const contacts=[-.88,.88].map(x=>{
   const mark=disc(root,x,0,.237,.121)

@@ -1,3 +1,4 @@
+import {bikeScale} from './vehicle-collision.js'
 import * as T from 'three'
 
 // Capture fixtures before static meshes are merged. An unloaded block takes its lights with it.
@@ -54,16 +55,16 @@ export function lightRig(scene,gpu){
  }
  function vehicle(v,active,brake,level){
   const bike=v.id===2,angle=v.angle??Math.PI/2
-  const dx=Math.sin(angle),dz=Math.cos(angle),nose=bike?.91:2.17,back=bike?1.09:2.22
+  const dx=Math.sin(angle),dz=Math.cos(angle),nose=bike?.91*bikeScale:2.17,back=bike?1.09*bikeScale:2.22
   const pilot=active?-100:0
   for(const side of bike?[0]:[-1,1]){
    const x=v.x+dx*nose+dz*side*.645,z=v.z+dz*nose-dx*side*.645
-   const y=bike?1.16:.825,aim=angle+side*.044
-   const pitch=bike?.195:.16
+   const y=bike?1.16*bikeScale:.825,aim=angle+side*.044
+   const pitch=bike?.225:.16
    beams.push({x,y,z,dx:Math.sin(aim)*Math.cos(pitch),dy:-Math.sin(pitch),dz:Math.cos(aim)*Math.cos(pitch),
     color:bike?0xffe6b8:white,power:(bike?245:154)*level,range:bike?15:17,angle:bike?.38:.43,priority:pilot})
   }
-  add(v.x-dx*back,.72,v.z-dz*back,0xff230e,(brake?10:2.3)*level,brake?4:2.7,pilot-3)
+  add(v.x-dx*back,bike?.865*bikeScale:.72,v.z-dz*back,0xff230e,(brake?10:2.3)*level,brake?4:2.7,pilot-3)
  }
  function sync(pool,list,p){
   for(const l of list)l.score=(l.x-p.x)**2+(l.z-p.z)**2+l.priority
@@ -96,9 +97,9 @@ export function lightRig(scene,gpu){
   if(ride){
    const v=rides.find(v=>v.id===ride)
    if(v){
-    const a=v.angle,dx=Math.sin(a),dz=Math.cos(a),tail=ride===2?1.1:2.24
+    const a=v.angle,dx=Math.sin(a),dz=Math.cos(a),tail=ride===2?1.1*bikeScale:2.24
     if(reverse)add(v.x-tail*dx,.68,v.z-tail*dz,white,5,3.6,-160)
-    if(turn&&clock%850<430)for(const t of [1,-1])add(v.x+t*tail*dx+turn*dz*.74,.77,v.z+t*tail*dz-turn*dx*.74,0xff880c,3.8,2.3,-135)
+    if(turn&&clock%850<430)for(const t of [1,-1])add(v.x+t*tail*dx+turn*dz*(ride===2?.27*bikeScale:.74),ride===2?1.16:.77,v.z+t*tail*dz-turn*dx*(ride===2?.27*bikeScale:.74),0xff880c,3.8,2.3,-135)
    }
   }
   function fixtures(group){

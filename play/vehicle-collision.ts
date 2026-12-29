@@ -1,9 +1,10 @@
 // Ground-plane collision dimensions follow the visible car/bike model axes:
-// car x +/-2.135, z +/-1.05 (tyres/mirrors); motorcycle x +/-1.31, z +/-.46.
+// car x +/-2.135, z +/-1.05 (tyres/mirrors); unscaled motorcycle x +/-1.31, z +/-.46.
 // Positive world yaw is Three.js Y rotation, car local X is forward.
+export const bikeScale=1.22
 export const pedestrianRadius=.32
 export function vehicleBody(x,z,yaw,bike=false){
- return {x,z,yaw,halfLength:bike?1.32:2.15,halfWidth:bike?.47:1.06}
+ return {x,z,yaw,halfLength:bike?1.32*bikeScale:2.15,halfWidth:bike?.48*bikeScale:1.06}
 }
 function local(p,q,b){
  const dx=p-b.x,dz=q-b.z,c=Math.cos(b.yaw),s=Math.sin(b.yaw)
