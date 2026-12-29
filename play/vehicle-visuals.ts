@@ -279,7 +279,7 @@ function instantiate(key,create){
  g.traverse(o=>{if(o.name==="brake"){g.userData.brake=o;o.visible=false}if(o.name.startsWith('wheel-'))g.userData.wheels.push(o);if(o.name.startsWith('steer-front-'))g.userData.steering.push(o)})
  return g
 }
-export function createCarVisual(color,own,variant,night){return signals(instantiate(`car/${color}/${own}/${variant}/${night}`,()=>carModel(color,own,variant,night)),false)}
+export function createCarVisual(color,own,variant,night){const o=instantiate(`car/${color}/${own}/${variant}/${night}`,()=>carModel(color,own,variant,night));return own?signals(o,false):o}
 export function createBikeVisual(color,night,style="moto"){
  const frame=instantiate(`bike/${color}/${night}/${style}`,()=>bikeModel(color,night,style))
  const root=new T.Group()

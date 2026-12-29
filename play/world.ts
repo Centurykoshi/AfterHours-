@@ -427,7 +427,7 @@ const towers=models.map(groups=>Object.entries(groups).map(([c,points])=>{
  return [g,m]
 }))
 const lots=[],parks=[],streets=[],locals=[],pets=[],pebbles=[],traffic=[]
-let torch=false,turnSignal=0,reversing=false,blackout=null
+let torch=false,turnSignal=0,reversing=false,blackout=null,doorGlow=null
 const dawnFog=new T.Fog('#bfd0d6',4,46)
 const sunset=new T.Color('#ffab69'),moon=new T.Color('#8ebaff')
 const pavement=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x535869,shininess:33})
@@ -461,6 +461,7 @@ for(let i=-6;i<=6;i++)for(let j=-5;j<=5;j++){
  pebbles.push({x:x+2,z:z+4,dx:0,dz:0})
  if(i%3===0&&j%2!==0)traffic.push({x,z:z+3,k})
 }
+for(const car of traffic)car.lane=traffic.filter(c=>c!==car&&c.z===car.z)
 const neighbours=locals.filter(r=>r.k%3!==0).map(r=>({...r,kind:'person',name:residents[(r.k+4)%14],x:r.base-4,base:r.base-4,friend:r}))
 const pedestrians=[...locals,...pets,...neighbours]
 const movingObjects=[...pedestrians,...pebbles,...traffic,...rides.slice(1)]
@@ -1579,6 +1580,7 @@ function enter(n,resuming=false){
  freeze='';resetStage()
  actor.body.position.set(0,0,n<0?3.15:3.01)
  if(n<0&&old>=0){const anchor=murder&&murderHasScene(old)?murderCityAnchor(old,venues):null;const [x,z]=old>=4?[venues[old-4].x,venues[old-4].z]:old===3?home:houses[old];actor.body.position.set(anchor?.x??x,0,anchor?.z??(z+4.15))}
+ doorGlow=n<0&&old>=0&&!resuming?{x:actor.body.position.x,z:actor.body.position.z-.55,until:performance.now()+2300}:null
  if(n<0){if(state)town();else outside(0)}
  else if(murder&&murderHasScene(n)){
   const built=buildMurderScene(n,{box,cyl,ball,beam,local,block,windowFrame,citizen});limits=built.limits
@@ -1830,7 +1832,7 @@ function loop(now){
  const next=car.x>205?-205:car.x+dt*car.pace
  const shape=vehicleBody(next,car.z,0),radius=isCar(ride)?1.23:ride?.65:.32
  // Stop the traffic before striking or enclosing the local pedestrian or parked/active vehicle.
- const obstruction=availableRides().some(other=>vehiclesOverlap(shape,bodyFor(other)))||traffic.some(c=>c!==car&&car.z===c.z&&c.x>car.x&&c.x-next<4.78)
+ const obstruction=availableRides().some(other=>vehiclesOverlap(shape,bodyFor(other)))||car.lane.some(c=>c.x>next&&c.x-next<4.78)
  if(!obstruction&&(area!==-1||outsideVehicle(p.x,p.z,shape,radius)))car.x=next;else car.pace=0
  }
  
@@ -1985,7 +1987,7 @@ function loop(now){
  const fog=outdoor&&weatherNow()===2
  dawnFog.near=view.isPerspectiveCamera?4:40;dawnFog.far=dawnFog.near+43
  scene.fog=fog?dawnFog:null
- const field=state?sources(p,stage,chunks,!outdoor,night,weatherNow()===1,availableRides(),traffic,ride,braking,{torch,angle:first?yaw:actor.body.rotation.y,fog,blackout,quality:output.settings.mode,clock:now,reverse:reversing,turn:turnSignal}):null
+ const field=state?sources(p,stage,chunks,!outdoor,night,weatherNow()===1,availableRides(),traffic,ride,braking,{torch,angle:first?yaw:actor.body.rotation.y,fog,blackout,doorGlow,quality:output.settings.mode,clock:now,reverse:reversing,turn:turnSignal}):null
  air.update(!!state&&area<0,night,hour,weatherNow())
  try{output.paint(stage,actors,view,air,field)}finally{actor.body.visible=visibleBefore}
  if(photo){

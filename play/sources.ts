@@ -86,8 +86,9 @@ export function lightRig(scene,gpu){
  }
  return function update(p,stage,chunks,inside,night,wet,rides,traffic,ride,braking,options){
   bulbs.length=beams.length=0
-  const {torch,angle,fog,blackout,quality,clock,reverse,turn}=options
+  const {torch,angle,fog,blackout,doorGlow,quality,clock,reverse,turn}=options
   const level=night?1:wet?.52:.17
+  if(!inside&&doorGlow&&clock<doorGlow.until)add(doorGlow.x,1.6,doorGlow.z,0xffb660,16*Math.min(1,(doorGlow.until-clock)/900),5,-75)
   if(torch&&!ride){
    const dx=Math.sin(angle),dz=Math.cos(angle)
    beams.push({x:p.x+dx*.56,y:1.38,z:p.z+dz*.56,dx:dx*.967,dy:-.255,dz:dz*.967,color:0xfff6de,power:156,range:12,angle:.37,priority:-200,torch:true})
