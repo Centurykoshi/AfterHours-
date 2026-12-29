@@ -368,6 +368,15 @@ function detective(girl){
  for(const o of [...fabric,...scarves,...specs.children])o.userData.original=o.material
  return {body,limbs,shadow,rig,head,helmet,fabric,scarves,specs}
 }
+export function previewDetective(gear){
+ const old=maker,person=detective(me===0)
+ person.body.removeFromParent();maker=old
+ for(const o of person.fabric)dye(o,outfitShop[gear.coat][4])
+ for(const o of person.scarves)dye(o,outfitShop[gear.scarf][4])
+ person.specs.visible=gear.eyes!=='bare'
+ for(const i of [0,3])dye(person.specs.children[i],gear.eyes==='shades'?choc:null)
+ return person.body
+}
 const people=[detective(true),detective(false)]
 let equipment={car:'sedan',bike:'moto',trim:'brass'}
 const paintFor=id=>outfitShop[equipment.trim][4]||outfitShop[id][4]
@@ -391,7 +400,9 @@ export function dress(gear){
   r.obj?.removeFromParent();r.obj=null
   r.label=outfitShop[gear[slot]][0]
  }
+ const remodel=['wall','cover','display'].some(k=>equipment[k]!==gear[k])
  equipment={...gear}
+ if(remodel&&area===3){resetStage();myHouse();batch()}
  dirty=true
  if(state)signs()
 }
@@ -457,7 +468,7 @@ let shake=0,cooldown=0,bump=0
 function impact(force){
  if(force<2.4||cooldown>0)return
  cooldown=.62;shake=Math.min(.2,force*.012);bump=.18
- const glass=isCar(ride)&&force>=8.5&&!damage&&!shared()
+ const glass=isCar(ride)&&force>=8.5&&!damage&&!shared()&&!demo
  crash(force,glass)
  if(glass){
  damage=1
@@ -640,8 +651,18 @@ function town(){
 function buildBlock(tile){
  for(const {x,z,k} of [tile]){
 
- box(x,0,z+3,32,.025,6.4,'#636573')
- box(x+16,0,z,6.4,.026,24,'#636573')
+ const wet=weatherNow()===1
+ box(x,0,z+3,32,.025,6.4,wet?'#414e60':'#636573')
+ if(wet){
+  for(const side of [-1,1]){
+   disc(x+side*9,.026,z+.8,2.2,.46,'#72899c')
+   for(let j=-2;j<=2;j++)box(x+side*9+j*.19,.041,z+.83,.11,.013,.72-.11*Math.abs(j),night?'#dcac77':'#a0b4be')
+  }
+ }
+ if(k%4===1&&x< -50){
+  for(const i of [-1,1]){box(x+i*5,.55,z+8.7,2.7,1.1,1.12,timber);box(x+i*5,.6,z+8.7,.15,1.18,1.18,brass)}
+ }else if(x>=96&&k%3===1){for(const i of [-1,1])pot(x+i*6,z+7.9,red)}
+ box(x+16,0,z,6.4,.026,24,wet?'#414e60':'#636573')
  for(let s of [-1,1]){
  box(x,.025,z+3+s*3.8,25.6,.055,1.23,'#d5bd9e')
  if(s===1)for(let i=0;i<6;i++)box(x-11+i*4.4,.036,z+3,2.1,.02,.09,cream)
@@ -730,6 +751,17 @@ function inside(v){
  if([1,4,6,8,9].includes(i))for(let j=-4;j<=4;j++)box(j*.36,2.56,-4.45,.23,.27+1.6*rand(),.16,coatColors[(j+6)%6])
  block(0,-4.07,4.4,1.55)
  const host=citizen(i);host.position.set(0,.11,-2.68)
+ if(hoursFor(v).open){
+  for(const side of [-1,1]){
+   const guest=citizen(i+5+(side===1?1:0))
+   guest.position.set(5.8*side,.05,.03);guest.rotation.y=-side*1.35
+   guest.userData.arms[0].rotation.x=-1.1
+   if(v.id===14){
+    cyl(side*4.86,.59,0,.12,1.18,navy);cyl(side*4.86,1.21,0,.65,.1,timber)
+    disc(side*4.86,1.28,0,.35,.35,cream);ball(side*4.86,1.37,0,.23,.1,.22,red);block(side*4.86,0,1,1)
+   }
+  }
+ }
  fixtures.forEach(([x,z],k)=>{
  block(x,z,2.3,1.39)
  local(x,0,z,()=>{
@@ -787,6 +819,8 @@ export function repair(){
  if(rides[1].obj)rides[1].obj.traverse(o=>{if(o.name==='windshield')o.visible=true})
 }
 function venueSigns(v){
+ if(v.id===6)marker(2.65,-2,2.2,'Showroom',()=>handle('career','Garage'),'object')
+ if(v.id===14)marker(2.65,-2,2.2,'Counter · 24h',()=>handle('career','Quay'),'object')
  marker(0,-1.66,2.75,'Talk · '+v.host,()=>handle('host',v),'chat')
  fixtures.forEach(([x,z],k)=>marker(x,z+1.39,2.85,v.stations[k],()=>handle('shelf',{v,k}),'object'))
 }
@@ -810,6 +844,21 @@ function shop(v){
 
 function myHouse(){
  room(0)
+ if(equipment.wall==='dusk'||equipment.wall==='fern'){
+  const c=equipment.wall==='dusk'?'#7d4b54':'#326258'
+  for(let j=-6;j<=6;j++){box(j,3.04,-4.985,.989,3.32,.042,c);box(j+.45,3.04,-4.947,.035,3.29,.035,brass)}
+ }
+ if(equipment.cover==='quilt'){
+  box(0,1.35,-2.91,3.93,.15,1.95,pine)
+  for(let j=-3;j<=3;j++)box(.52*j,1.43,-2.92,.34,.03,.34,cream).rotation.y=.785
+ }
+ if(equipment.display==='tank'){
+  box(4.46,1.84,-3.62,2.16,1.05,.75,navy);box(4.46,1.86,-3.21,2.04,.95,.1,'!#468d95')
+  for(let i=0;i<3;i++){
+   ball(3.89+i*.55,1.7+i%2*.32,-3.12,.21,.115,.05,i===1?gold:cream)
+   ball(3.66+i*.55,1.7+i%2*.32,-3.12,.09,.12,.05,brass)
+  }
+ }
  box(-4.6,1.62,-3.46,2.7,.34,1.38,cream);disc(-4.6,1.81,-3.42,.73,.43,aqua)
  cyl(-4.02,2,-3.69,.07,.43,brass)
  box(-4.6,2.92,-4.45,2.32,1.83,.16,'#9bd6dd')
@@ -827,6 +876,8 @@ function stand(x,z,actorOccupancy=false,margin=null){
  const col=Math.round(x/32),row=Math.round(z/24),X=x-col*32,Z=z-row*24
  if(Math.abs(x)>206||Math.abs(z)>130)return false
  const b=margin??(isCar(ride)?1.23:ride?.65:.32),k=(col+6)*11+row+5
+ if(k%4===1&&col*32< -50&&Math.abs(Math.abs(X)-5)<1.35+b&&Math.abs(Z-8.7)<.56+b)return false
+ if(col>=3&&k%3===1&&Math.abs(Math.abs(X)-6)<.35+b&&Math.abs(Z-7.9)<.35+b)return false
  if(Math.abs(x-64)<2.15+b&&z>31.66-b&&z<33.75+b)return false
  if(Math.abs(X)<13&&Z<0&&Z>-12){
  if(!col&&!row&&houses.some(([a,c])=>Math.abs(x-a)<3.39+b&&Math.abs(z-c)<2.57+b))return false
@@ -927,11 +978,22 @@ function tickWatch(t){
  }
 }
 
+export function hoursFor(v){
+ const [from,to]=v.id===14?[0,24]:[4,8,13].includes(v.id)?[12,24]:v.id===11?[17,24]:[7,19]
+ const open=hour>=from&&hour<to
+ return {open,label:from===0?'24 hours':(open?'Open ':'After hours ')+String(from).padStart(2,'0')+'–'+to}
+}
+export function townTime(){return {hour,wet:weatherNow()===1,mist:weatherNow()===2}}
+function weatherNow(){return duty?.weather||((hour>=5&&hour<7)?2:(hour>=15&&hour<17||hour>=21&&hour<22)?1:0)}
+export function waitUntil(dayHour){
+ if(ride||shared())return false
+ hour=dayHour;day(0);if(area===-1)refreshTown();signs();dirty=true;return true
+}
 function townSigns(){
  if(parcelStop&&nearBy(parcelStop.x,parcelStop.z))marker(parcelStop.x+1.7,parcelStop.z,2.3,'Deliver order',()=>handle('career','Quay'),'object')
  if(nearBy(64,30.65))marker(64,30.65,2.7,'Quay Market',()=>handle('career','Market'),'door')
  for(const p of parks)if(nearBy(p.x,p.z))marker(p.x,p.z+5.84,1.85,'Fish · Pier',()=>handle('career','Fish'),'object')
- for(const v of venues)if(nearBy(v.x,v.z))marker(v.x,v.z+4.16,2.6,v.name,()=>enter(v.id),'door')
+ for(const v of venues)if(nearBy(v.x,v.z))marker(v.x,v.z+4.16,2.6,v.name+(hoursFor(v).open?'':' · ☾'),()=>enter(v.id),'door')
 
  marker(0,21.65,2.1,'Home',()=>enter(3),'door')
  for(const v of availableRides())markerFor(v,isCar(v.id)?2.34:2.02,v.label,()=>mount(v.id),'vehicle')
@@ -1060,6 +1122,20 @@ async function requestVehicle(i,point){
   if(vehiclePending===request){vehiclePending=null;lastPos='';dirty=true}
  }
 }
+let demo=null
+export function testRide(model){
+ if(ride||shared()||parcelStop||demo)return false
+ const slot=outfitShop[model][1],id=slot==='car'?1:2
+ if(!['car','bike'].includes(slot))return false
+ const vehicle=rides[id],point=mountTarget(vehicle)
+ if(!point||!travel(...point))return false
+ const previous=equipment
+ dress({...equipment,[slot]:model,trim:'brass'})
+ mount(id)
+ if(ride!==id){dress(previous);return false}
+ demo={previous,damage}
+ return true
+}
 function mount(i){
  if(area!==-1||vehiclePending)return
  if(i){
@@ -1082,6 +1158,7 @@ function mount(i){
  }
  stopMotion();ridePose(i)
  if(ride){const r=rides[ride];actor.body.position.set(r.x,ride===2?.45:0,r.z);actor.body.rotation.y=r.angle}
+ if(!ride&&demo){const original=demo;demo=null;damage=original.damage;dress(original.previous)}
  engine(ride?0:-1);signs();resize()
 }
 function updateTown(dt,now){
@@ -1121,9 +1198,12 @@ function updateTown(dt,now){
  }
  let y=0
  if(human||animal){
- const phase=now*.00052+r.k,meet=human&&r.k%3!==0&&Math.sin(phase)>.3
+ const phase=now*.00052+r.k,meet=human&&r.k%3!==0&&hour>=12&&hour<14
+ const shift=(hour+(r.k%5)*.22)%24
+ const route=shift<6||shift>=22?-8:shift<9?6:shift<12?8:shift<14?0:shift<17?7:shift<20?-5:-8
+ if(human)r.routine=shift<6||shift>=22?'night shift':shift<9?'on the way to work':shift<12?'opening the shops':shift<14?'on a lunch break':shift<17?'running errands':shift<20?'buying supper':'walking home'
  const greeting=freeze===r||d<2.35
- const targetX=meet?(r.friend?r.base+1.3:r.base-1.3):r.base+Math.sin(phase*1.85)*(human?1.58:1.4)
+ const targetX=meet?(r.friend?r.base+1.3:r.base-1.3):human?r.base+(r.friend?-route:route)*.7+Math.sin(phase)*.65:r.base+Math.sin(phase*1.85)*1.4
  const delta=targetX-r.x,pace=greeting?0:Math.min(1,Math.abs(delta)*4)
  if(!greeting)r.x+=Math.sign(delta)*Math.min(Math.abs(delta),dt*1.64)
  const aim=greeting?Math.atan2(p.x-r.x,p.z-r.z):meet?(r.friend?1.57:-1.57):Math.sign(delta)*1.57
@@ -1163,8 +1243,10 @@ function updateTown(dt,now){
  dirty=true
 }
 function day(dt){
+ const previous=Math.floor(hour),priorWeather=weatherNow()
  hour=(hour+dt/30)%24
  rest=Math.max(0,rest-dt*.025);hygiene=Math.max(0,hygiene-dt*.033)
+ if(state&&area<0&&previous!==Math.floor(hour)){if(priorWeather!==weatherNow())refreshTown();signs()}
  const light=hour>=6&&hour<18.75
  const twilight=Math.max(0,1-Math.min(Math.abs(hour-6),Math.abs(hour-18.75))/1.6)
  if(night===light){night=!light;if(area<0)refreshTown()}
@@ -1174,8 +1256,8 @@ function day(dt){
  sun.color.set(night?'#8ebaff':twilight>.25?'#ffab69':'#fff0cd')
  const tint=el('tint')
  tint.style.background=area<0?'linear-gradient(180deg,rgba(237,102,38,'+twilight*.35+'),transparent 90%),rgba(15,21,70,'+(night?.49:.015)+')':'transparent'
- if(area<0&&duty?.weather===2)tint.style.background='linear-gradient(#e5e7db88,#a1b3c32b)'
- if(area<0&&duty?.weather===1)tint.style.background='linear-gradient(#273d5b45,#293c521c)'
+ if(area<0&&weatherNow()===2)tint.style.background='linear-gradient(#e5e7db88,#a1b3c32b)'
+ if(area<0&&weatherNow()===1)tint.style.background='linear-gradient(#273d5b45,#293c521c)'
  const min=Math.floor(hour*60)
  el('clock').textContent=(night?'Night':hour<12?'Morning':hour<17?'Afternoon':'Evening')+' · '+String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0')
  el('sun').style.left=(night?50:Math.max(4,Math.min(96,(hour-6)*7.8)))+'%'
@@ -1196,7 +1278,7 @@ export function life(act){
 export function mapData(){
  const murder=isMurderCase(),mappedHouses=murder?[0,1,2].map(a=>{const p=murderCityAnchor(a,venues);return [p.x,p.z-4.16]}):houses
  const caseLocationAnchors=murder?state.story.locations.map(l=>({...murderCityAnchor(l.area,venues),area:l.area,id:l.id,title:l.title})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)):[]
- return {lots,parks,streets,rides:[null,...availableRides()],p:actor.body.position,area,houses:mappedHouses,home,names:names[state.id],partner,facing:actor.body.rotation.y,ride,damage,caseLocationAnchors}
+ return {demo:!!demo,lots,parks,streets,rides:[null,...availableRides()],p:actor.body.position,area,houses:mappedHouses,home,names:names[state.id],partner,facing:actor.body.rotation.y,ride,damage,caseLocationAnchors}
 }
 let parcelStop=null,onTrip=null
 export function courier(stop,callback){parcelStop=stop;onTrip=callback;if(state)signs()}
@@ -1267,6 +1349,7 @@ function signs(){
  else if(area===3){
  const actions=['Brush teeth','Radio','Take a bath','Read']
  fixtures.forEach(([x,z],k)=>marker(x,z+1.39,2.86,actions[k],()=>handle('routine',actions[k]),'object'))
+ marker(-2.6,.75,1.95,'Furnish apartment',()=>handle('career','Home'),'object')
  marker(0,-1.37,1.9,'Sleep',()=>handle('routine','Sleep'),'object')
  }else fixtures.forEach(([x,z],k)=>{
  let item=spots.find(s=>s.id===area*4+k)
@@ -1528,7 +1611,7 @@ function loop(now){
     if(gap<.35&&gap<vehicleDistance(person.x,person.z,before)-1e-6)return false
    }
    return true
-  })
+  },equipment.bike,weatherNow()===1)
   p.x=next.x;p.z=next.z;actor.body.rotation.y=next.yaw
   vx=Math.sin(next.yaw)*next.speed;vz=Math.cos(next.yaw)*next.speed
   speedNow=Math.abs(next.speed)
@@ -1539,10 +1622,12 @@ function loop(now){
  const sub=dt/ticks,angle=actor.body.rotation.y
  const prior=vx*Math.sin(angle)+vz*Math.cos(angle)
  const throttle=T.MathUtils.clamp(-b,-1,1)
- const desired=throttle*(throttle<0?6:19)
- const accel=braking?23:throttle?10:7
+ const sport=ride===1&&equipment.car==='coupe',wagon=ride===1&&equipment.car==='estate'
+ const grip=weatherNow()===1?(wagon?.93:.8):1
+ const desired=throttle*(throttle<0?6:sport?19:wagon?16:17.5)
+ const accel=(braking?(wagon?28:sport?24:22):throttle?(sport?14:wagon?9:10):7)*grip
  const speed=prior+T.MathUtils.clamp(desired-prior,-accel*sub,accel*sub)
- const turn=steering*T.MathUtils.clamp(speed/4,-1,1)*(2.24-.052*Math.abs(speed))
+ const turn=steering*T.MathUtils.clamp(speed/4,-1,1)*(2.24-.052*Math.abs(speed))*grip*(sport?1.11:wagon?.94:1)
  if(turn&&drivingClear(p.x,p.z,angle+turn*sub))actor.body.rotation.y=angle+turn*sub
  vx=Math.sin(actor.body.rotation.y)*speed;vz=Math.cos(actor.body.rotation.y)*speed
  speedNow=Math.abs(speed)
@@ -1616,7 +1701,7 @@ function loop(now){
  const view=ride?chase:first?eyes:camera
  const visibleBefore=actor.body.visible
  if(first&&!ride)actor.body.visible=false
- air.update(!!state&&area<0,night,hour,duty?.weather)
+ air.update(!!state&&area<0,night,hour,weatherNow())
  try{output.paint(stage,actors,view,air)}finally{actor.body.visible=visibleBefore}
  near=null
  const compactLabels=state&&handheld()&&area===-1?[]:null
@@ -1657,7 +1742,7 @@ function loop(now){
   }
  }
  el('act').hidden=!near&&!ride
- if(ride)el('act').textContent=vehiclePending?'Parking…':(handheld()?'Park ':'E  ·  Park ')+rides[ride].label+'  ·  '+Math.round(speedNow*3.6)+' km/h'+(isCar(ride)&&damage?' · Repair':'')
+ if(ride)el('act').textContent=demo?'Test ride · Park to return · '+Math.round(speedNow*3.6)+' km/h':vehiclePending?'Parking…':(handheld()?'Park ':'E  ·  Park ')+rides[ride].label+'  ·  '+Math.round(speedNow*3.6)+' km/h'+(isCar(ride)&&damage?' · Repair':'')
  if(near)el('act').textContent=(handheld()?'':'E   ')+(itemPrefix(near))+near.label
 }
 const itemPrefix=m=>m.ref?.label?'Drive ':m.ref?'':''

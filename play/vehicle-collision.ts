@@ -108,17 +108,18 @@ export function canEnterVehicle(b,x,z,accept,r=pedestrianRadius){
 
 // The stick describes a world-space destination. Back out instead of
 // trying to rotate the entire wheelbase through a wall or parked car.
-export function bikeStep(x,z,yaw,velocity,dx,dz,dt,clear){
+export function bikeStep(x,z,yaw,velocity,dx,dz,dt,clear,model='moto',wet=false){
+ const racer=model==='racer',tour=model==='tour',grip=wet?(tour?.97:.81):1
  const mag=Math.hypot(dx,dz),input=Math.min(1,mag)
  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
  let turn=mag?wrap(Math.atan2(dx,dz)-yaw):0
  const reverse=Math.abs(turn)>2.28
  if(reverse)turn=wrap(turn+Math.PI)
- const target=input*(reverse?-3.6:14)*Math.max(0,Math.cos(turn))
- const rate=velocity*target<0||!mag?7:4
+ const target=input*(reverse?-3.6:tour?11.7:model==='moto'?12.8:14)*Math.max(0,Math.cos(turn))
+ const rate=(velocity*target<0||!mag?(tour?9:7):racer?5.5:4)*grip
  let speed=velocity+(target-velocity)*(1-Math.exp(-dt*rate))
  if(Math.abs(speed)<.015)speed=0
- const limit=dt*(4.2-Math.min(1,Math.abs(speed)/14)*2.1)
+ const limit=dt*grip*(tour?.88:racer?1.12:1)*(4.2-Math.min(1,Math.abs(speed)/14)*2.1)
  const delta=Math.min(limit,Math.max(-limit,turn))
  // Check the entire short arc as well as the translation. If rotation
  // fails, the original heading can still roll away from the obstacle.

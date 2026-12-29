@@ -1,7 +1,7 @@
 import {applyWatch,freshWatch,watchView,nearby,address,sites,jobs,cast,cuts,inks,routes,events,calls,decor,fish,target,eventProblem,puzzle,stamp,caseStatus} from './watch-rules.mjs'
 
 const $=id=>document.getElementById(id)
-const labels=['Cases','Crew','Leads','Dispatch','Off duty','Home','Archive']
+const labels=['Cases','Breakwater','Crew','Leads','Dispatch','Off duty','Home','Archive']
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const title=(t,line='')=>'<h3>'+esc(t)+'</h3>'+(line?'<p>'+esc(line)+'</p>':'')
 const seal=t=>'<small class="nw-seal">'+esc(t)+'</small>'
@@ -28,7 +28,11 @@ export function watchDesk({career,get,show,panel,send,fx,mapData,travel,watchSce
    for(let i=0;i<4;i++)put(address(f,i),cast[i][0],'Crew'+i,i)
   }
   if(s.event)put(events[s.event.kind][1],events[s.event.kind][0],'Dispatch')
-  if(s.rev){put(10,'Pond shelter','Off duty');put(9,'Pairs table','Off duty')}
+  const b=s.bw
+  if(b?.stage===0){if(b.found.pond==null)put(10,'Inspect relay','Breakwater');if(b.found.stall==null)put(14,'Read till','Breakwater')}
+  if([2,3].includes(b?.stage))put(4,'Interview Mira','Breakwater')
+  if(b?.stage===5){put(6,'Mail relay','Breakwater');put(5,'Clock relay','Breakwater')}
+  if(s.rev){if(b?.stage!==0)put(10,'Pond shelter','Off duty');put(9,'Pairs table','Off duty')}
   return out
  }
  const pins=()=>stops().map((v,i)=>({...v,kind:v.actor===undefined?'lead':'witness',id:'watch-'+i,detail:'Night Watch · '+sites[v.site][0]}))
@@ -137,6 +141,29 @@ export function watchDesk({career,get,show,panel,send,fx,mapData,travel,watchSce
   },'hot')+btn('Pin on map',()=>{setWaypoint({label:name,x,z});panel.close();toggleTrack(true);tell('Pinned · '+name)}))
  }
  function nav(label){return btn(label,()=>open(label),page===label?'active':'')}
+ function breakwater(){
+  const b=s.bw||{stage:0,found:{},team:0},k=b.stage,duo=!get().solo
+  const choose=(label,v)=>action(label,'bw',String(v),'','hot')
+  const locate=(i,label,v)=>at(i)?choose(label,v):trip(i)
+  const badge=title(k<4?'I  /  Black Water':'II  /  Dead Letters',(duo?'Partner investigation':'Solo investigation')+' · '+['New detail','Field partners','Relay specialists'][b.team])
+  const print=(n,tilt=0)=>'<svg viewBox="-45 -50 90 100" width="94" height="104" role="img" aria-label="Ridge break '+['left','top','right'][n]+'"><g fill="none" stroke="#452e26" stroke-width="2.1" transform="rotate('+tilt+')">'+Array.from({length:10},(_,i)=>'<ellipse rx="'+(5+i*3.4)+'" ry="'+(8+i*4)+'" stroke-dasharray="'+(i>3?'14 2':'8 1')+'"/>').join('')+'<path stroke="#eddcb9" stroke-width="7" d="M0 -17V-48" transform="rotate('+((n-1)*75)+')"/></g></svg>'
+  let body=''
+  if(!k)body=note('A radio relay went dark. Someone dumped it at Lotus Pond.'+(duo?' Split up and collect one exhibit each.':''))+
+   card('Lotus Pond',b.found.pond!=null?note('Sealed relay · latent thumbprint'):locate(10,'Lift the print','pond'))+
+   card('Quay Market',b.found.stall!=null?note('Power lost at 21:10'):locate(14,'Recover the till log','stall'))
+  if(k===1)body=card('Match the lifted print',note('Compare the missing ridge segment with the radio crew cards.')+print(b.prints,10)+row([0,1,2].map(i=>'<div>'+print(i)+choose('Card '+(i+1),i)+'</div>').join('')))
+  if(k===2)body=card('Mira Sen · Wave FM',note('“He said my sister would lose her job if I talked.”')+(at(4)?row(choose('Offer protection','listen')+choose('Press for an alibi','push')):trip(4)))
+  if(k===3)body=card('Challenge the statement',note(b.kind?'“I cut power at half past nine.”':'“I never handled that relay.”')+(at(4)?row(choose('Present till log · 21:10','log')+choose('Present relay print','print')):trip(4)))
+  if(k===4){
+   const items=['Power failure · 21:10','Siren · two minutes after departure','Postmaster signs · 21:06','Van leaves · five minutes after blackout']
+   body=note('Black Water closed · +25 coins. Mira says the blackout covered a mail theft. Place the events in time order.')+card('Reconstruction',Array.from(b.order,(id,i)=>note((i+1)+' · '+items[+id])).join('')+row(items.map((x,i)=>b.order.includes(String(i))?'':choose(x,i)).join('')))
+  }
+  if(k===5)body=note('Open both ends of the mail tube.'+(duo?' Each detective must activate one relay within 90 seconds of the other. An expired pair restarts on the next activation.':''))+
+   (b.sync?note('First signal · '+b.sync.site+' · '+new Date(b.sync.time).toLocaleTimeString()):'')+card('Clock Museum',locate(5,'Set clock','clock'))+card('Post Office',locate(6,'Open tube','post'))
+  if(k===6)body=card('The postmaster’s ledger',note('Publishing exposes the witness list. Sealing protects Mira and her sister. Your choice closes the file for the team.')+row(choose('Publish · 60 coins / −1 rep','press')+choose('Seal · 35 coins / +2 rep','seal')))
+  if(k===7)body=card('Two files closed · '+(25+b.award)+' coins',note(b.end==='press'?'The morning edition names every witness. Mira has left town.':'Mira and her sister are safe. The quay hears her voice again at dawn.'))
+  return badge+body+(s.history.length?note(s.history[0].line):'')
+ }
  function cases(){
   const f=live()
   if(!f){
@@ -263,7 +290,7 @@ export function watchDesk({career,get,show,panel,send,fx,mapData,travel,watchSce
   const values=reset?[]:[...document.querySelectorAll('#nw-body input:not([type=range]),#nw-body select')].map(e=>[e.id,e.value])
   buttons=[]
   const navs=labels.map(nav).join('')
-  const body=({Cases:cases,Crew:crew,Leads:leads,Dispatch:dispatch,'Off duty':games,Home:home,Archive:archive,Verdict:verdict,
+  const body=({Breakwater:breakwater,Cases:cases,Crew:crew,Leads:leads,Dispatch:dispatch,'Off duty':games,Home:home,Archive:archive,Verdict:verdict,
     Shelve:()=>title('Shelve this file?','Current leads will be lost. Your main case, coins, purchases and closed files are safe.')+row(action('Confirm shelving','shelve','','Cases')+nav('Cases'))})[page]()
   show('nightwatch','<section class="nw"><div class="nw-heading"><small>Lantern Quay   /   Special assignments</small><h2>Night Watch</h2><div>'+s.credits+' coins &nbsp; · &nbsp; Reputation '+s.rep+'/9 &nbsp; · &nbsp; '+s.wins+' solved</div></div><div class="tabs" id="nw-tabs">'+navs+'</div><div id="nw-body">'+body+'</div><footer id="nw-status" role="status">'+esc(error||s.history[0]?.line||'Select a file or take a dispatch call.')+'</footer></section>')
   buttons.forEach((fn,i)=>$('nw-'+i).onclick=()=>{if(!pending){error='';fn()}})

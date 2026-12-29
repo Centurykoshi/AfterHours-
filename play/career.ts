@@ -1,3 +1,4 @@
+import {studio} from './studio.js'
 import {customers,fresh,next,fish,medals,shop,value,demand,capacity,force,lineLimit,shoals,shoal} from './career-rules.mjs'
 
 const slot='afterhours.career.v1'
@@ -21,7 +22,7 @@ async function request(data){
   return v
  }finally{clearTimeout(timer)}
 }
-export function careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setWaypoint}){
+export function careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setWaypoint,townTime,testRide,solo,watch}){
  let data=load(),s=data.s,started=false,busy=false,online=false,stored=true,tab='Quay',zone=0,tip='',conflict=null,backup=false
  const active=()=>panel.open&&panel.classList.contains('career')
  const status=()=>!stored?'Storage unavailable':conflict?'Cloud conflict':busy?'Saving…':online&&!data.pending.length?'Neon · saved':'Local save · sync pending'
@@ -81,9 +82,13 @@ export function careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setW
   if(closed&&!s.solved.includes(r.id)&&!conflict)change('case',r.id)
  }
  const money=n=>n+' cr'
- const tabs=['Quay','Fish','Market','Garage','Tailor','Records']
+ const tabs=['Quay','Fish','Market','Garage','Tailor','Home','Records']
  const market={x:64,z:30.65}
- let actions=[]
+ let actions=[],preview=''
+ const stage='<div id="cq-stage"><canvas width="720" height="300" style="width:100%;max-height:240px;object-fit:contain"></canvas></div>'
+ function gallery(id){
+  return card(shop[id][0],stage+row(btn('Reset preview',()=>{preview='';render()})))
+ }
  function btn(text,fn,disabled=false,cls=''){
   const id=actions.push(fn)-1
   return '<button class="'+cls+'" id="cq-'+id+'" '+(disabled?'disabled':'')+'>'+escape(text)+'</button>'
@@ -122,14 +127,15 @@ export function careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setW
   zone=shoal(at.k)
   const limit=lineLimit(s)
   let body=water()+'<h3>'+shoals[zone][0]+' · '+shop[s.gear.rod][0]+'</h3>'
+  if(r?.live)return '<div id="cq-stage"><canvas width="720" height="300" style="width:100%;max-height:235px;object-fit:contain"></canvas><output aria-live="off"></output><meter min="0" max="1" high=".8" value=".24" style="display:block;width:100%;height:22px"></meter><button type="button" class="hot" style="touch-action:none;user-select:none;width:100%">Hold to reel · Space</button></div><p>Reach 100% in ten seconds without snapping the line. Release in short bursts to lower tension.</p>'+btn('Cut line',()=>change('cut'))
   if(r){
    body+='<div class="cq-meter"><span>Line tension '+r.tension+' / '+limit+'</span><progress value="'+r.tension+'" max="'+limit+'"></progress><span>Distance '+r.left+' m</span><progress value="'+r.left+'" max="10"></progress></div><p><b>Pull +'+force(r)+'</b> · '+(12-r.step)+' moves left'+(s.owned.includes('sonar')?' · '+fish[r.id][0]+' · next pull +'+force({...r,step:r.step+1}):'')+'</p><p>Land the fish before the line breaks. Ease off to drop tension.</p>'
    body+=row(btn('Reel 2 m · +'+force(r),()=>change('reel'),false,'hot')+btn('Pull 4 m · +'+(force(r)+2),()=>change('pump'))+btn('Ease off · −5',()=>change('ease'))+btn('Cut line',()=>change('cut')))
   }else{
    body+='<p>Free casts use bread. A bright lure draws the two rarest local fish. Use a lure on every fourth cast for a gilded tench.</p>'
-   body+=row(btn('Cast bread',()=>change('cast',zone),false,'hot')+btn('Cast lure · '+s.bait,()=>change('cast',zone+3),!s.bait)+btn('Other ponds',go('Quay')))+'<p>Cast '+(s.attempts+1)+' · '+s.streak+' catches in a row · next charm in '+(5-s.catches%5)+'</p>'
+   body+=row(btn('Live cast',()=>change('angle',zone),false,'hot')+btn('Live lure · '+s.bait,()=>change('angle',zone+3),!s.bait)+btn('Step mode',()=>change('cast',zone))+btn('Step lure · '+s.bait,()=>change('cast',zone+3),!s.bait)+btn('Other ponds',go('Quay')))+'<p>Cast '+(s.attempts+1)+' · '+s.streak+' catches in a row · next charm in '+(5-s.catches%5)+'</p>'
   }
-  return body+bag(false)
+  return body+bag(false)+btn('Investigate the pond blackout',watch)
  }
  function bag(selling){
   return '<h3>Creel · '+s.bag.length+' / '+capacity(s)+'</h3>'+(s.bag.length?
@@ -138,14 +144,16 @@ export function careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setW
  }
  const details={
  cane:'8 tension',flex:'10 tension',pro:'12 tension',satchel:'Carry 16 fish',sonar:'See species and next pull',
- sedan:'Patrol · roof lights',estate:'Long roof · wagon',coupe:'Low roof · sport',tour:'Twin panniers and rear rack',racer:'Solo tail and front cowl',moto:'Factory trim',
+ sedan:'Balanced patrol car · roof lights',estate:'Steady wagon · wide turns',coupe:'Quick acceleration · sport steering',tour:'Twin panniers and rear rack',racer:'Fast sprint · nimble steering',moto:'Factory trim',
  pearl:'Both vehicles',ink:'Both vehicles',brass:'Original vehicle colours'
  }
  function counter(slots){
-  return slots.map(slot=>'<h3>'+({car:'Cars',bike:'Motorcycles',trim:'Respray',coat:'Coats',eyes:'Eyewear',scarf:'Scarves',kit:'Equipment',rod:'Rods'})[slot]+'</h3>'+grid(Object.entries(shop).filter(([,v])=>v[1]===slot).map(([id,[name,,cost,rank,color]])=>{
-   const own=s.owned.includes(id),on=s.gear[slot]===id||own&&slot==='kit',locked=s.solved.length<rank
+  return slots.map(slot=>'<h3>'+({wall:'Wall colour',cover:'Bedding',display:'Shelf',car:'Cars',bike:'Motorcycles',trim:'Respray',coat:'Coats',eyes:'Eyewear',scarf:'Scarves',kit:'Equipment',rod:'Rods'})[slot]+'</h3>'+grid(Object.entries(shop).filter(([,v])=>v[1]===slot).map(([id,[name,,cost,rank,color]])=>{
+   const own=!cost||s.owned.includes(id),on=s.gear[slot]===id||own&&slot==='kit',locked=s.solved.length<rank
    const label=on?'In use':own?'Equip':locked?'Solve '+rank+' case'+(rank>1?'s':''):'Buy · '+money(cost)
-   return card((color?'<i style="background:'+color+'"></i>':'')+name,'<p>'+(details[id]||'Detective collection')+'</p>'+btn(label,()=>change(own?'equip':'buy',id),on||!own&&(locked||s.coins<cost),on?'selected':''))
+   return card((color?'<i style="background:'+color+'"></i>':'')+name,'<p>'+(details[id]||'Detective collection')+'</p>'+btn(label,()=>change(own?'equip':'buy',id),on||!own&&(locked||s.coins<cost)||mapData().demo||!!mapData().ride&&['car','bike','trim'].includes(slot),on?'selected':'')+
+   (['coat','eyes','scarf','car','bike'].includes(slot)?btn('Preview',()=>{preview=id;render();byId('cq-stage')?.scrollIntoView({block:'nearest'})}):'')+
+   (['car','bike'].includes(slot)&&solo()?btn('Test ride',()=>{if(testRide(id))panel.close();else{tip='Park first and finish active deliveries.';render()}}):''))
   }).join(''))).join('')
  }
  function records(){
@@ -155,7 +163,7 @@ export function careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setW
    (backup?'<input readonly aria-label="Private transfer code" value="'+data.token+'">':'')+
    '<details><summary>Continue a saved career</summary><p>Save your current code first. Switching leaves its cloud copy intact.</p><input id="cq-code" type="password" autocomplete="off" placeholder="Private transfer code" maxlength="64">'+btn('Switch career',restore)+'</details>'+
    (conflict?'<p>A different revision is in the cloud. Loading it discards unsynced local moves.</p>'+btn('Load cloud version',()=>{s=data.s=conflict.profile;data.rev=conflict.revision;data.pending=[];data.sending=0;data.receipt=null;conflict=null;save();dress(s.gear);linkParcel();render()}):''))+
-   '<h3>Field guide · '+Object.keys(s.records).length+' / 8</h3>'+grid(fish.map(([name,price],i)=>card(name,'<p>'+(s.records[i]?s.records[i]+' cm record':'Unrecorded')+' · from '+money(price)+'</p>')).join(''))+
+   '<h3>Field guide · '+Object.keys(s.records).length+' / 8</h3>'+grid(fish.map(([name,price],i)=>card(name,'<p>'+(s.records[i]?s.records[i]+' cm record':'Unrecorded')+' · from '+money(value(s,{id:i,cm:fish[i][2]}))+'</p>')).join(''))+
    '<h3>Honours · '+s.prizes.length+' / '+medals.length+'</h3>'+
    medals.map(([name,,n],i)=>'<div class="cq-line"><span>'+(s.prizes.includes(name)?'✓ ':'')+name+' · '+['Catch one fish','Release three fish','Find five species','Land three in a row','Close three cases','Own the estate and tourer','Find all eight species'][i]+'</span><b>'+money(n)+'</b></div>').join('')
  }
@@ -177,12 +185,13 @@ export function careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setW
  }
  function content(){
   if(tab==='Fish')return fishing()
-  if(tab==='Market')return near(market)?'<p>Today’s order · <b>'+fish[demand(s)][0]+'</b> earns 18 extra crowns each. The order changes when filled.</p>'+(!s.parcel&&s.bag.length?card('Courier · '+customers[s.deliveries%3][0],'<p>Take your oldest catch by road for its current value plus 50 crowns. Fast travel cancels the order.</p>'+btn('Pack '+fish[s.bag[0].id][0]+' & pin route',()=>change('pack'))):'')+bag(true)+row(btn('Buy 3 lures · 12 cr',()=>change('bait'),s.coins<12))+counter(['rod','kit']):
-   card('Quay Market','<p>Meet the fishmonger under the striped awning. Bring '+fish[demand(s)][0]+' for an extra 18 crowns each.</p>'+btn('Travel to market',()=>trip(market,'Market'),false,'hot'))
-  if(tab==='Garage')return '<p>Choose your active car and bike. New models replace your ride at its current parking spot. Fleet changes are personal.</p>'+counter(['car','bike','trim'])
-  if(tab==='Tailor')return '<p>Mix and match your outfit. Check your look on foot in third-person view.</p>'+counter(['coat','scarf','eyes'])
+  if(tab==='Market')return near(market)?'<p>Today’s order · <b>'+fish[demand(s)][0]+'</b> earns 10 extra crowns each. The order changes when filled.</p>'+(!s.parcel&&s.bag.length?card('Courier · '+customers[s.deliveries%3][0],'<p>Take your oldest catch by road for its current value plus 50 crowns. Fast travel cancels the order.</p>'+btn('Pack '+fish[s.bag[0].id][0]+' & pin route',()=>change('pack'))):'')+bag(true)+row(btn('Buy 3 lures · 12 cr',()=>change('bait'),s.coins<12))+counter(['rod','kit']):
+   card('Quay Market','<p>Meet the fishmonger under the striped awning. Bring '+fish[demand(s)][0]+' for an extra 10 crowns each.</p>'+btn('Travel to market',()=>trip(market,'Market'),false,'hot'))
+  if(tab==='Home')return '<p>Furnish your apartment. Enter Home on the quay to see your changes.</p>'+btn('Travel home',()=>{if(travel(0,22))panel.close()})+counter(['wall','cover','display'])
+  if(tab==='Garage')return gallery(preview&&['car','bike'].includes(shop[preview][1])?preview:s.gear.car)+ '<p>Choose your active car and bike. New models replace your ride at its current parking spot. Fleet changes are personal.</p>'+counter(['car','bike','trim'])
+  if(tab==='Tailor')return gallery(preview&&['coat','scarf','eyes'].includes(shop[preview][1])?preview:s.gear.coat)+ '<p>Mix and match your outfit. Check your look on foot in third-person view.</p>'+counter(['coat','scarf','eyes'])
   if(tab==='Records')return records()
-  return '<h3>Pick a fishing spot</h3>'+grid(pierButtons())+card('Quay Market','<p>Wanted · '+fish[demand(s)][0]+' · +18 crowns per fish</p>'+row(btn('Travel to market',()=>trip(market,'Market'),false,'hot')+btn('Browse vehicles',go('Garage'))+btn('Change outfit',go('Tailor'))))+
+  return '<h3>Pick a fishing spot</h3>'+grid(pierButtons())+card('Quay Market','<p>Wanted · '+fish[demand(s)][0]+' · +10 crowns per fish</p>'+row(btn('Travel to market',()=>trip(market,'Market'),false,'hot')+btn('Browse vehicles',go('Garage'))+btn('Change outfit',go('Tailor'))))+
    '<p>'+s.catches+' fish landed · '+s.releases+' released · '+s.charms+' brass charms · '+s.deliveries+' deliveries · '+s.prizes.length+' honours</p><p>Career crowns follow your detective. Night Watch office coins stay with your shift.</p>'
  }
  function render(){
@@ -191,6 +200,9 @@ export function careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setW
   const nav=tabs.map(t=>btn(t,go(t),false,tab===t?'selected':'')).join('')
   show('career','<section id="cq-root" data-tab="'+tab+'"><small>Lantern Quay &nbsp; / &nbsp; '+s.solved.length+' cases closed</small><h2>Town life <em>'+money(s.coins)+'</em></h2><div class="cq-tabs">'+nav+'</div><div class="cq-note" role="status">'+escape(tip||s.message)+' <small id="career-status">'+status()+'</small></div>'+order()+content()+'</section>')
   actions.forEach((fn,i)=>{byId('cq-'+i).onclick=fn})
+  const vehicle=tab==='Garage',live=tab==='Fish'&&s.round?.live
+  const choice=preview&&(vehicle?['car','bike']:['coat','scarf','eyes']).includes(shop[preview][1])?preview:vehicle?s.gear.car:s.gear.coat
+  studio(byId('cq-stage'),s,choice,live?log=>change('land',log):null)
   if(old===tab)panel.scrollTop=sc
  }
  function open(t='Quay'){go(t)();if(!online)void sync()}

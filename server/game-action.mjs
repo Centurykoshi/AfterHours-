@@ -124,7 +124,7 @@ async function processAction(input){
   else if(m.type==='join'||m.index!==r.index||m.type==='sync')return render(r,i,v,credential)
   else if(m.type==='watch'){
    const w=r.watch??=freshWatch()
-   const changed=applyWatch(w,m,i,r.pos?.[i],now)
+   const changed=applyWatch(w,m,i,r.pos?.[i],now,Math.random,!r.solo)
    if(changed.error)return fail(changed.error)
   }
   else if(m.type==='field'||m.type==='board'){

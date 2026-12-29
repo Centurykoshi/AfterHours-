@@ -74,7 +74,7 @@ export function eventProblem(event){
  }
 }
 function shuffleEcho(k){return [k%3+1,(k+2)%3+1,(k+1)%3+1]}
-export function applyWatch(s,m,seat,pos,now=Date.now(),random=Math.random){
+export function applyWatch(s,m,seat,pos,now=Date.now(),random=Math.random,duo=false){
  const op=m.op,v=m.value??'',n=Number(v),f=s.file
  const fail=message=>({error:message})
  if(!Number.isSafeInteger(m.rev)||m.rev!==s.rev)return fail('Your partner updated the file. Check the latest entry.')
@@ -100,7 +100,40 @@ export function applyWatch(s,m,seat,pos,now=Date.now(),random=Math.random){
  function clue(){
   f.cut=cut();add('Counterfoil · '+f.cut+' punch. Compare the crew passes.')
  }
- if(op==='open'){
+ if(op==='bw'){
+  const b=s.bw??{stage:0,prints:seed(3),found:{},order:'',team:0}
+  if(b.stage===0&&['pond','stall'].includes(v)){
+   if(!at(v==='pond'?10:14)||b.found[v]!=null)return fail('Inspect the unsearched site on foot.')
+   if(duo&&Object.values(b.found).includes(seat))return fail('Your partner needs to secure the second exhibit.')
+   b.found[v]=seat;add(v==='pond'?'A relay sealed with a thumbprint.':'Till log recovered. Power failed at 21:10.')
+   if(Object.keys(b.found).length===2){b.stage++;if(duo)b.team++}
+  }else if(b.stage===1&&pick(3)){
+   if(n!==b.prints)return fail('The breaks in the ridges differ. Compare the position of the notch.')
+   b.stage++;add('The print belongs to the Wave FM engineer.')
+  }else if(b.stage===2&&at(4)&&['listen','push'].includes(v)){
+   b.kind=v==='listen';b.stage++;add(b.kind?'Mira trusts you with her tape.':'Mira asks for a lawyer. Her console is still running.')
+  }else if(b.stage===3&&at(4)&&['log','print'].includes(v)){
+   if(v!==(b.kind?'log':'print'))return fail('That exhibit does not contradict this statement.')
+   b.stage++;earn(25);add('Black Water closed · +25. Mira names the postmaster.')
+  }else if(b.stage===4&&pick(4)&&!b.order.includes(v)){
+   b.order+=v
+   if(b.order.length===4){
+    if(b.order==='2031'){b.stage++;add('The stolen mail was already gone before the siren.')}
+    else{b.order='';add('The times conflict. Reconstruct the sequence again.')}
+   }
+  }else if(b.stage===5&&['post','clock'].includes(v)&&at(v==='post'?6:5)){
+   if(!b.sync||duo&&now-b.sync.time>90000){b.sync={site:v,time:now,seat};add('Relay armed at '+v+'.')}
+   else{
+    if(b.sync.site===v||duo&&b.sync.seat===seat)return fail('Operate the other relay'+(duo?' with your partner.':'.'))
+    b.stage++;if(duo)b.team++;add('A ledger emerges from the pneumatic tube. The postmaster signed every order.')
+   }
+  }else if(b.stage===6&&['press','seal'].includes(v)){
+   b.end=v;b.stage++;b.award=(v==='press'?60:35)+10*b.team
+   reputation((b.kind?1:0)+(v==='seal'?2:-1));earn(b.award)
+   add('Dead Letters closed · +'+b.award+' coins. '+(v==='press'?'The names hit the front page.':'The witnesses enter protection.'))
+  }else return fail('Check the active file and your location.')
+  s.bw=b
+ }else if(op==='open'){
   if(f&&!f.closed||!pick(4))return fail('Finish or archive the active file first.')
   const who=seed(4),job=n
   s.secret={who,motive:seed(4),route:seed(4)}

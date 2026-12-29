@@ -87,3 +87,14 @@ body #panel #cq-root article h3{margin-top:0;font-size:19px}
 #cq-root progress{width:100%;height:14px;accent-color:#964231}
 @media(prefers-reduced-motion:no-preference){.cq-bob{animation:quayBob 1.7s ease-in-out infinite alternate}@keyframes quayBob{to{transform:translateY(4px)}}}
 @media(max-width:540px){#cq-root .cq-tabs{display:grid;grid-template-columns:repeat(3,1fr)}body #panel #cq-root button{font-size:13px;padding:8px}#cq-root em{font-size:14px}#cq-root article{margin:4px 0}}
+
+dialog.pinboard{width:min(94vw,925px)}
+.pb-scroll{overflow:auto;max-height:59vh;background:repeating-linear-gradient(10deg,#95583309 0 2px,transparent 2px 6px),#b68d5e;border:4px double #54351c}
+#pb-table{position:relative;margin:auto}
+#pb-table svg{position:absolute;inset:0;pointer-events:none;stroke:#8d241c;stroke-width:2.5}
+#pb-table article{position:absolute;width:178px;height:150px;background:#fff0c8;box-shadow:1px 4px 7px #40240847;transform:rotate(-1deg);padding:0}
+#pb-table article:nth-child(odd){transform:rotate(1.3deg)}
+#pb-table article.marked{outline:3px solid #9f3420}
+#pb-table button{display:block;width:100%;background:none;color:#342316;border:0;box-shadow:none;text-align:left;height:120px;overflow:auto;font:14px/1.3 Georgia;padding:6px 10px}
+#pb-table button:first-child{height:28px;min-height:0;cursor:grab;touch-action:none;background:#efd398;color:#8d241c;text-align:center;padding:0}
+#cq-stage{background:radial-gradient(ellipse at 50% 80%,#ad956847,transparent 70%);text-align:center}

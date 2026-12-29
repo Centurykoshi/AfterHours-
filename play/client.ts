@@ -10,7 +10,7 @@ import {createRoomText,mountRoomText} from './room-text.js'
 import {makePendingSeatClaims} from './pending-seat-claim.mjs'
 import {venues} from './venues.js'
 import {fx,tune,readAloud,stopReading} from './audio.js'
-import {courier,dress,lighting,repair,start,update,place,mapData,travel,life,watchScene,switchView,firstPerson,cameraLabel} from './world.js'
+import {hoursFor,townTime,waitUntil,testRide,courier,dress,lighting,repair,start,update,place,mapData,travel,life,watchScene,switchView,firstPerson,cameraLabel} from './world.js'
 const $=(s:string)=>document.getElementById(s) as any
 const panel=$('panel'),current=()=>room.pages.at(-1)
 let room,avatar=0,timer,pending=null,mode='',busy=false,transportMode='local',pollBusy=false,onlineFailed=false,onlineLast=0,moveSeq=-1
@@ -404,7 +404,7 @@ async function workSurface(request){
   host.querySelector('button').onclick=read
  }
 }
-const career=careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setWaypoint})
+const career=careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setWaypoint,townTime,testRide,solo:()=>room?.solo,watch:()=>nightWatch.open('Breakwater')})
 const nightWatch=watchDesk({career,get:()=>room,show,panel,send,fx,mapData,travel,watchScene,setWaypoint,tell,readAloud})
 function interact(kind,r){
  if(kind==='career')return career.open(r)
@@ -431,8 +431,11 @@ function interact(kind,r){
  speech(r.name+' · '+r.kind,cat?'The cat blinks slowly and nudges your hand.':'A wagging tail. A muddy paw. A clear invitation.',[['Pet '+r.name,()=>{fx(r.kind);prize();speech(r.name,cat?'A warm purr. '+r.name+' rolls onto the pavement.':'You scratch behind both ears. '+r.name+' leans against your knee.')}],['Follow tracks',()=>talk(r.name,'Look closely at the area and check anything out of place. The tracks are not a verified clue.')]]);return
  }
  fx('talk')
+ const memory='quay.friend.'+r.k+'.'+r.name
+ let visits=0
+ try{visits=Number(localStorage.getItem(memory))||0;localStorage.setItem(memory,String(visits+1))}catch{}
  const greetings=['I was opening the shop when I saw the lights. You’re the detective, right?','Keep off the grass by the pond. I lost a shoe in there last week.','You just missed the last bus. Lucky you brought wheels.','The lamps come on at dusk. You can see the street reflected in the water.','I know that look. You’re working on '+room.title+', aren’t you?','I heard the radio host asking about you. Have you got a minute?']
- talk(r.name,greetings[r.k%6],[['Ask for a lead',()=>{
+ talk(r.name,(visits?'Back again, detective. ':'')+(r.routine?'I’m '+r.routine+'. ':'')+greetings[(r.k+visits)%6],[['Ask for a lead',()=>{
  prize();talk(r.name,tip?'I wasn’t a direct witness. Look for independent records and compare their details before drawing a conclusion.':'You’ve gathered your marked evidence. Compare the records before making a theory.',[['Present theory',deduce],['My journal',journal]])
  }],...((a.interviews||[]).some(t=>t.active&&!t.challenged)?[['Witness leads',interviewLeads]]:[]),['The missing bell',()=>witness(r)],['Ask about town',()=>talk(r.name,['Your house is a block south of the crossroads. Blue roof with flower pots.','Your red car has two little lights on the roof. The others belong to neighbours.','Open the map and pick a place to travel there.','The radio host keeps asking about a bicycle. Try pressing R.'][r.k%4])],['Present theory',deduce]])
 }
@@ -508,14 +511,19 @@ function setWaypoint(w){
  paintMiniMap()
 }
 function navigationPins(d,a){
- const pins=[...nightWatch.pins(),...career.atlas()]
+ const pins=[...nightWatch.pins()]
  if(room?.story){
  for(const l of room.story.locations){const p=storyDestination(room,l);if(p){p.kind='case';p.detail+=' · Known investigation location';pins.push(p)}}
  }else d.houses.forEach(([x,z],i)=>{
  const spots=a.spots.filter(s=>Math.floor(s.id/4)===i),left=spots.filter(s=>!s.found).length
  pins.push({id:'case-'+i,kind:left?'lead':'case',label:d.names[i],detail:left?left+' evidence locations left':spots.length?'Evidence complete':'Case location',x,z:z+4.15})
  })
- for(const v of venues)pins.push({id:'venue-'+v.id,kind:'venue',label:v.name,detail:'Public interior',x:v.x,z:v.z+4.26})
+ for(const v of venues){
+ const known=pins.find(p=>p.label===v.name&&Math.hypot(p.x-v.x,p.z-v.z-4.26)<1)
+ if(known){known.detail+=' · '+hoursFor(v).label;known.publicVenue=true}
+ else pins.push({id:'venue-'+v.id,kind:'venue',label:v.name,detail:'Public interior · '+hoursFor(v).label,x:v.x,z:v.z+4.26})
+ }
+ pins.push(...career.atlas())
  for(const t of a.interviews||[]){
  if(!t.active||t.challenged)continue
  const v=venues.find(v=>v.id===t.venue)
@@ -714,7 +722,7 @@ function paintMiniMap(){
 function map(){
  let d=mapData(),pins=navigationPins(d,current());let category='all',mapSig=''
  const currentWaypoint=readWaypoint()
- mapChoice=currentWaypoint?{...currentWaypoint,id:'waypoint-selection',kind:'point',detail:'Your waypoint'}:pins.find(p=>p.kind==='lead'||p.kind==='witness')||pins[0]
+ mapChoice=currentWaypoint?{...currentWaypoint,id:'waypoint-selection',kind:'point',detail:'Your waypoint'}:pins.find(p=>p.id?.startsWith('story-')||p.id?.startsWith('case-')&&p.kind==='lead')||pins.find(p=>p.kind==='lead'||p.kind==='witness')||pins[0]
  show('map','<small>Town survey · Sheet I</small><h2>Lantern Quay</h2><div class="map-layout"><section class="map-sheet"><div class="atlas-window"><canvas id="atlas" width="1248" height="792" aria-label="Town map; north is up. Choose a destination from the list for keyboard access."></canvas></div><div class="map-key"><button id="map-zoom">Zoom in</button><button id="map-career">Fish &amp; trade</button><span><i class="key-lead"></i> Case lead / witness</span><span><i class="key-venue"></i> Interior</span><span><i class="key-player"></i> You</span><span><i class="key-partner"></i> Partner</span></div><p id="map-location"></p></section><aside class="map-aside"><input type="search" id="town-search" aria-label="Search destinations" placeholder="Find a place or witness"><div id="map-filters" class="tools" aria-label="Map filters"></div><div id="dest" role="list"></div><section class="map-selected"><small>Selected destination</small><h3 id="map-choice"></h3><p id="map-detail"></p><div class="tools"><button id="map-waypoint">Set waypoint</button><button id="map-travel" class="hot">Fast travel</button></div><button id="map-clear">Clear waypoint</button></section></aside></div><p class="map-help">Zoom in for street-level names. Select a symbol or a name to travel, or mark a point for your compass.</p>')
  const atlas=$('atlas');atlas.style.cursor='crosshair'
  const search=$('town-search')
@@ -727,7 +735,7 @@ function map(){
   const frame=atlas.parentElement,center=mapChoice||navState(d).player
   if(large&&center){frame.scrollLeft=(center.x+208)*atlas.offsetWidth/416-frame.clientWidth/2;frame.scrollTop=(center.z+132)*atlas.offsetHeight/264-frame.clientHeight/2}
  }
- const visible=()=>pins.filter(p=>(p.label+' '+p.detail).toLowerCase().includes(search.value.trim().toLowerCase())).filter(p=>category==='all'||category==='leads'&&['lead','case','witness'].includes(p.kind)||category==='places'&&['venue','district','home'].includes(p.kind)||category==='transport'&&p.kind==='vehicle')
+ const visible=()=>pins.filter(p=>(p.label+' '+p.detail).toLowerCase().includes(search.value.trim().toLowerCase())).filter(p=>category==='all'||category==='leads'&&['lead','case','witness'].includes(p.kind)||category==='places'&&(p.publicVenue||['venue','district','home'].includes(p.kind))||category==='transport'&&p.kind==='vehicle')
  function refresh(){
  const list=visible();drawMap(atlas,d,list,mapChoice)
  $('map-choice').textContent=mapChoice?.label||'Select a destination'
@@ -889,7 +897,7 @@ async function chooseInvestigation(){
 }
 
 $('leave').onclick=()=>{
- show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-camera">'+cameraLabel()+' · C</button><button class="hot" id="menu-career">Town life · Fish &amp; trade</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
+ show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-camera">'+cameraLabel()+' · C</button><button class="hot" id="menu-career">Town life · Fish &amp; trade</button><button id="menu-break">The Breakwater files</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
  for(const action of ['radio','zoom'])$('menu-'+action).onclick=()=>{panel.close();$(action).click()}
  if(mapData().ride){
   const horn=document.createElement('button');horn.textContent='Sound horn · H'
@@ -899,6 +907,7 @@ $('leave').onclick=()=>{
  listenButton($('page').querySelector('.case-menu-actions'),'Radio briefing','Lantern Quay dispatch. '+room.title+'. '+$('objective').textContent+'. '+$('clock').textContent)
  $('menu-camera').onclick=()=>{panel.close();switchView();if(firstPerson())tell('Drag to look around · C or Menu to switch back')}
  $('menu-career').onclick=()=>career.open()
+ $('menu-break').onclick=()=>nightWatch.open('Breakwater')
  $('menu-watch').onclick=()=>nightWatch.open()
  $('menu-cases').onclick=chooseInvestigation
  $('menu-hint').onclick=pocketHint
@@ -1071,6 +1080,7 @@ function receive(r,freshClaim=false){
  if(switched||!old)threadStart=''
  if(old&&r.watchRev&&old.watchRev===r.watchRev&&!r.watch)r.watch=old.watch
  room=r
+ if(boardChanged&&mode==='pinboard'&&panel.open)pinboard()
  if(fieldChanged){mergeDesk(r);$('bench')?.refresh?.()}
  if((switched||!old)&&r.story&&!r.solo)void flushDesk()
  bindRoomText(r);update(r);career.update(r);nightWatch.update(r);extra=Number(sessionStorage["bonus"+room.code]||0);points()
@@ -1133,12 +1143,18 @@ const catalog=venues.flatMap(v=>v.items.map((name,i)=>({v,i,name,id:v.id+'-'+i,k
 const collected=id=>localStorage['quay.find.'+id]==='1'
 function visit(kind,r){
  const v=r.v||r
+ const schedule=hoursFor(v)
+ if(kind==='shelf'&&!schedule.open){
+  const opts=[['Talk to the duty clerk',()=>visit('host',v)]]
+  if(room.solo)opts.unshift(['Wait for opening',()=>{waitUntil(Number(schedule.label.match(/\d+/)[0]));visit(kind,r)}])
+  return speech(v.name+' · Closed',schedule.label+'. The public collection is locked. Case evidence and interviews remain available.',opts)
+ }
  if(kind==='host'){
  const options=[['Browse collection',()=>{tab=3;query=v.name;journal()}],['Ask for a lead',()=>{const clue=current().spots.find(s=>!s.found);talk(v.host,clue?'I did not see the whole incident. Search the known case locations, then compare independent accounts.':'You’ve searched your locations. Ready to compare notes?',[['Deduce',deduce]])}]]
  for(const t of (current().interviews||[]).filter(t=>t.active&&t.venue===v.id))options.unshift([t.challenged?'Review · '+t.title:(t.heard?'Continue interview · ':'Interview · ')+t.title,()=>openInterview(t.id)])
  if(v.id===6)options.unshift(['Repair windshield',()=>{repair();fx('repair');talk(v.host,'New windshield fitted. You’re good to go.')}])
  if(v.id===8)options.unshift(['Play broadcast',()=>tune()])
- talk(v.host+' · '+v.name,v.story,options);return
+ talk(v.host+' · '+v.name,schedule.label+' · '+v.story,options);return
  }
  const items=catalog.filter(c=>c.v===v&&c.k===r.k)
  speech(v.name+' · '+v.stations[r.k],'Select a find to record it in your journal. '+items.filter(c=>collected(c.id)).length+' of '+items.length+' recorded.',items.map(c=>[(collected(c.id)?'✓ ':'+ ')+c.name,()=>{
@@ -1419,7 +1435,7 @@ function murderJournal(){
  page+='<h3>Record history</h3>'+[...s.records].sort((a,b)=>(a.foundAt||0)-(b.foundAt||0)).map(e=>card(e.title,'<p>'+esc(location(e.location))+'</p>',storyTime(e.foundAt),'','got')).join('')
  }
  if(storySection==='Connections'){
- page=(r.board?threadPanel(r,btn):'')+'<h3>Build your case</h3><p>Select a question, then choose relevant filed records. Three findings unlock the accusation. Optional findings earn 10 points each.</p><div class="story-conclusions">'
+ page=btn('Open evidence desk',pinboard)+(r.board?threadPanel(r,btn):'')+'<h3>Build your case</h3><p>Select a question, then choose relevant filed records. Three findings unlock the accusation. Optional findings earn 10 points each.</p><div class="story-conclusions">'
  const required=id=>s.accusation.requiredProof.includes(id)
  for(const c of [...s.conclusions].sort((a,b)=>Number(required(b.id))-Number(required(a.id)))){
  const unmet=(c.requires||[]).filter(id=>!formed.has(id))
@@ -1490,6 +1506,62 @@ function safeReasoningHints(a){
  const tips=[filed?'Write one observation per acquired record. Keep what was directly observed separate from interpretation.':'Begin by observing the known scenes and filing evidence. Do not commit to a theory from a single recollection.',approach,'Test a competing explanation against every established record. If one fact does not fit, revise the theory rather than discarding the evidence.']
  return Array.from({length:Math.min(3,Array.isArray(a.hints)?a.hints.length:0)},(_,i)=>tips[i])
 }
+function pinboard(){
+ const r=room,a=current(),key='desk:'+r.code+':'+r.id+':'+r.pages.length+':'+r.seat
+ const files=r.story?storyCommon(r):a.spots.filter(q=>q.found).map(q=>({id:String(q.id),title:place(r.id,q.id),text:q.lines.join(' ')}))
+ let data={xy:{},links:[]},first='',moved=false
+ try{data=JSON.parse(localStorage.getItem(key))||data}catch{}
+ const save=()=>{try{localStorage.setItem(key,JSON.stringify(data))}catch{}}
+ show('pinboard','<h2>Evidence desk</h2><button id="pb-back">Back to journal</button> <button id="pb-reset">Arrange cards</button><p>Drag the tabs to arrange. Select two cards to add or remove a thread. '+(r.board?'Threads are shared. Your layout stays personal.':'')+'</p>'+
+ (files.length?'':'<p>Collect or share evidence to start a thread.</p>')+'<div class="pb-scroll"><div id="pb-table"><svg width="100%" height="100%"></svg>'+
+ files.map(q=>'<article><button aria-label="Move card">⠿</button><button><b>'+escapeText(q.title)+'</b><br>'+escapeText(q.text)+'</button></article>').join('')+'</div></div>')
+ $('pb-back').onclick=journal
+ $('pb-reset').onclick=()=>{data.xy={};save();pinboard()}
+ const desk=$('pb-table'),cards=Array.from(desk.querySelectorAll('article')),svg=desk.querySelector('svg')
+ const cols=Math.max(2,Math.min(4,Math.floor(desk.parentElement.clientWidth/202)))
+ desk.style.width=cols*205+'px';desk.style.height=Math.max(395,Math.ceil(files.length/cols)*180+60)+'px'
+ const links=()=>room.board?.links||data.links
+ function draw(){
+  svg.replaceChildren()
+  for(const link of links()){
+   const [u,v]=link.split('|').map(id=>cards[files.findIndex(f=>String(f.id)===id)])
+   if(!u||!v)continue
+   const line=document.createElementNS('http://www.w3.org/2000/svg','line')
+   for(const [el,i] of [[u,1],[v,2]]){line.setAttribute('x'+i,String(el.offsetLeft+89));line.setAttribute('y'+i,String(el.offsetTop+11))}
+   svg.append(line)
+  }
+ }
+ cards.forEach((el,i)=>{
+  const id=String(files[i].id),[handle,note]=el.querySelectorAll('button')
+  function move(x,y){
+   el.style.left=Math.max(0,Math.min(desk.clientWidth-180,x))+'px'
+   el.style.top=Math.max(0,Math.min(desk.clientHeight-155,y))+'px'
+   data.xy[id]=[el.offsetLeft,el.offsetTop];draw()
+  }
+  const xy=data.xy[id]||[14+i%cols*205,20+Math.floor(i/cols)*180]
+  move(xy[0],xy[1])
+  handle.onpointerdown=e=>{
+   const x=el.offsetLeft-e.clientX,y=el.offsetTop-e.clientY
+   handle.setPointerCapture(e.pointerId);el.style.zIndex='3'
+   handle.onpointermove=p=>move(x+p.clientX,y+p.clientY)
+   handle.onlostpointercapture=()=>{handle.onpointermove=null;el.style.zIndex='';save()}
+  }
+  handle.onkeydown=e=>{
+   const d=['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].indexOf(e.key)
+   if(d<0)return
+   e.preventDefault();e.stopPropagation();move(el.offsetLeft+[-12,0,12,0][d],el.offsetTop+[0,-12,0,12][d]);save()
+  }
+  note.onclick=()=>{
+   if(!first){first=id;el.classList.add('marked');return}
+   const pair=[first,id];first='';cards.forEach(c=>c.classList.remove('marked'))
+   if(pair[0]===id)return
+   const old=links().find(k=>k===pair.join('|')||k===id+'|'+pair[0])
+   if(r.board)send('board',{items:pair,present:!old})
+   else{data.links=old?data.links.filter(k=>k!==old):[...data.links,pair.join('|')];save();draw()}
+  }
+ })
+ draw()
+}
 function journal(){
  if(room?.story)return murderJournal()
  const r=room,a=current(),key='book'+r.code+caseSuffix(r)+'-'+r.seat+'-'+r.pages.length
@@ -1553,7 +1625,7 @@ function journal(){
  }
  if(tab===2){
  const found=[...a.spots].filter(s=>s.found)
- page='<h3>Connections</h3><p>Select two pieces of evidence to link them. Select a connection to remove it.</p><div class="tools">'
+ page=btn('Open evidence desk',pinboard)+'<h3>Connections</h3><p>Select two pieces of evidence to link them. Select a connection to remove it.</p><div class="tools">'
  for(const s of found)page+=btn(spot(s),()=>{
  if(chosen&&chosen!==String(s.id)){const pair=[Number(chosen),s.id].sort((a,b)=>a-b).join('-');if(r.board)send('board',{items:pair.split('-'),present:true});else if(!data.links.includes(pair))data.links.push(pair);chosen='';save()}else chosen=chosen?'':String(s.id)
  journal()},String(s.id)===chosen?'active':'')
