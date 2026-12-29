@@ -1,0 +1,37 @@
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+import chromium from '@sparticuz/chromium'
+import {chromium as playwright} from 'playwright-core'
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://localhost').pathname
+ try{
+ const data=await readFile('dist/public'+(path==='/'?'/index.html':path))
+ res.writeHead(200,{'Content-Type':path.endsWith('js')?'text/javascript':path.endsWith('css')?'text/css':'text/html'});res.end(data)
+ }catch{res.writeHead(404);res.end()}
+}).listen(8034,'127.0.0.1')
+const browser=await playwright.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true})
+const page=await browser.newPage({viewport:{width:1280,height:800},serviceWorkers:'block'})
+page.setDefaultTimeout(7000)
+page.on('pageerror',e=>console.log('UIERROR',e.stack.slice(0,400)))
+const click=async name=>page.getByRole('button',{name,exact:true}).first().click()
+const id=async name=>page.locator('#'+name).click()
+try{
+ await page.goto('http://127.0.0.1:8034/')
+ await id('solo');await click('Keep investigating');await click('Open town map')
+ console.log('QA map',await page.locator('#map-choice').innerText())
+ await id('map-career');await click('Garage');await click('Preview');await click('Tailor')
+ await click('Preview');await click('Home');await click('Buy · 55 cr')
+ console.log('QA home',await page.locator('.cq-note').innerText())
+ await click('Quay');await click('Travel to pier');await click('Live cast')
+ await page.getByRole('button',{name:/Hold to reel/}).click({delay:1800})
+ await page.waitForSelector('text=Live cast',{timeout:18000})
+ console.log('QA line',await page.locator('.cq-note').innerText())
+ await click('Investigate the pond blackout')
+ console.log('QA file', (await page.locator('#nw-body').innerText()).slice(0,185))
+ await id('close');await id('journal');await click('Connections');await click('Open evidence desk')
+ console.log('QA board',await page.locator('#pb-back').innerText())
+ await id('close');await click('Menu');await id('menu-career');await click('Garage');await click('Test ride')
+ console.log('QA drive',(await page.locator('body').innerText()).slice(-380))
+ console.log('QA done')
+}catch(e){console.log('QA failure',e.message.slice(0,250),(await page.locator('body').innerText()).slice(-350))}
+finally{await browser.close();server.close()}
