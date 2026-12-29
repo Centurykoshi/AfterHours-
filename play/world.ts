@@ -1,3 +1,4 @@
+import {lightRig,fixture,collectFixtures} from './sources.js'
 import {shop as outfitShop} from './career-rules.mjs'
 import {atmosphere} from './atmosphere.js'
 import {target as watchTarget} from './watch-rules.mjs'
@@ -18,9 +19,8 @@ const actors=new T.Group(),sun=new T.DirectionalLight('#fff0cd',2.28)
 sun.position.set(-12,19,9);sun.castShadow=true
 Object.assign(sun.shadow.camera,{left:-23,right:23,bottom:-22,top:22,near:.1,far:65})
 sun.shadow.mapSize.set(1536,1536);sun.shadow.bias=-.00035;sun.shadow.normalBias=.027
-const headlights=new T.SpotLight('#ffe2aa',0,12,.43,.65,1.6)
- scene.add(headlights,headlights.target)
- scene.add(sun.target,actors,sun,new T.HemisphereLight('#fff6f4','#b9a3b2',1.7))
+const skyFill=new T.HemisphereLight('#fff6f4','#b9a3b2',1.7)
+scene.add(sun.target,actors,sun,skyFill)
 camera.position.set(9,31,40);camera.lookAt(0,0,0)
 const overhead=camera
 const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion)
@@ -74,6 +74,7 @@ export function switchView(){
 }
 const output=renderer(canvas,scene,camera)
 const air=atmosphere(scene)
+const sources=lightRig(scene,!!canvas.dataset.gpu)
 let stage,maker
 const pi=Math.PI
 let seed=1021
@@ -121,7 +122,7 @@ function pot(x,z,c=red,y=.06){
 }
 function windowFrame(x,y,z,w,h){
  box(x,y,z,w+.26,h+.32,.17,timber)
- box(x,y,z+.1,w,h,.08,'!#ffcf76')
+ fixture(box(x,y,z+.1,w,h,.08,'!#ffcf76'),'window')
  for(let i of [-1,1]){box(x+i*(w/2+.16),y,z+.08,.27,h+.2,.11,pine)
  for(let j=-2;j<3;j++)box(x+i*(w/2+.16),y+j*.2,z+.15,.25,.045,.05,aqua)}
  box(x,y,z+.15,.08,h,.06,timber);box(x,y+.1,z+.15,w,.08,.08,timber)
@@ -166,7 +167,7 @@ function cottage(x,z,i,roof,wall){
 }
 function lamp(x,z){
  cyl(x,1.38,z,.077,2.76,navy);cyl(x,.23,z,.21,.46,navy,8,.63)
- cyl(x,2.7,z,.27,.13,brass);cyl(x,3,z,.21,.55,night?gold:'#76929a',6,1.24);cyl(x,3.41,z,.4,.3,navy,6,.1)
+ cyl(x,2.7,z,.27,.13,brass);fixture(cyl(x,3,z,.21,.55,night?gold:'#76929a',6,1.24),'lamp');cyl(x,3.41,z,.4,.3,navy,6,.1)
  ball(x,3.6,z,.075,.11,.075,brass)
 }
 function car(x,z){
@@ -252,6 +253,8 @@ function room(i){
  for(let y of [1.33,4.12])box(0,y,-4.92,14.36,.14,.26,cream)
  for(let s of [-1,1]){
  box(s*7,1.04,0,.24,2.1,10.4,paint)
+ box(s*2.63,3.05,-4.71,.14,.59,.56,brass)
+ fixture(cyl(s*2.63,3.12,-4.36,.31,.4,gold,8,.62),'room')
  box(s*7,2.1,0,.31,.15,10.44,timber)
  windowFrame(s*4.56,2.69,-4.91,1.77,1.65)
  for(let k of [-1,1])box(s*4.56+k*1.27,2.67,-4.6,.44,2.51,.21,rug)
@@ -515,11 +518,11 @@ function lights(x,z,k){
  if(k%3===1){
  for(const s of [-1,1]){
  beam([x,2.93,z],[x+s*.52,3.43,z],.092,brass)
- ball(x+s*.52,3.57,z,.265,.31,.265,c)
+ fixture(ball(x+s*.52,3.57,z,.265,.31,.265,c),'twin')
  }
  }else{
  beam([x,3.43,z],[x,3.74,z+.85],.11,navy)
- box(x,3.76,z+.98,.47,.12,1.14,navy);box(x,3.65,z+.98,.39,.12,.94,c)
+ box(x,3.76,z+.98,.47,.12,1.14,navy);fixture(box(x,3.65,z+.98,.39,.12,.94,c),'lamp')
  }
  }
 }
@@ -587,6 +590,7 @@ const chunks=new Map()
 const stoneMat=profile(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),0,true)
 const glowMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
 function mergeBlock(root){
+ collectFixtures(root)
  if(!canvas.dataset.gpu)return
  root.updateMatrixWorld(true)
  const parts=[[],[]]
@@ -668,7 +672,7 @@ function buildBlock(tile){
  if(s===1)for(let i=0;i<6;i++)box(x-11+i*4.4,.036,z+3,2.1,.02,.09,cream)
  for(let i=0;i<5;i++)box(x+s*11.7,.042,z+.9+i*1.05,1.55,.02,.44,cream)
  lights(x+s*12,z-.6,k)
- if(night)disc(x+s*12,.065,z-.6,1.38,.88,'!#dba966')
+ 
  landscape(x+s*10,z+10,1.03,[pine,leaf,lime,'#cb6e34'][(k+s+4)%4])
  }
  if(x===64&&z===24)local(x,0,z+8.35,()=>{
@@ -679,6 +683,7 @@ function buildBlock(tile){
    box(i*.52,2.53,-1.1,.526,.3,.08,i%2?cream:red)
    ball(i*.38,1.28,.04,.14,.105,.53,i%2?aqua:cream)
   }
+  for(const side of [-1,1])fixture(ball(side*1.58,2.25,-.91,.16,.21,.16,night?gold:cream),'market')
   local(0,0,.98,()=>{citizen(8).rotation.y=pi})
  })
  streetProps(x+4,z+8.3,k)
@@ -703,7 +708,7 @@ function buildBlock(tile){
  box(x,1.18,z+2.73,1.5,2.36,.14,navy)
  box(x,.07,z+3.7,1.8,.13,2.1,stone)
  for(let s of [-1,1]){
- box(x+2.12*s,1.82,z+2.73,1.37,1.55,.12,night?gold:aqua)
+ fixture(box(x+2.12*s,1.82,z+2.73,1.37,1.55,.12,night?gold:aqua),'window')
  box(x+2.12*s,1.82,z+2.82,.09,1.55,.09,cream)
  box(x+2.12*s,1.04,z+2.85,1.66,.12,.41,cream)
  box(x,h+.71,z+1.42*s,7.45,.29,3.69,coatColors[k%6]).rotation.x=s*.48
@@ -724,7 +729,7 @@ function inside(v){
  box(7*s,2.3,0,.35,.16,10,brass)
  windowFrame(4.65*s,2.83,-4.8,2.3,2)
  box(s*3.7,.45,4.98,6.25,.9,.22,timber)
- cyl(2.6*s,3.65,-4.48,.42,.52,gold,8,.46)
+ fixture(cyl(2.6*s,3.65,-4.48,.42,.52,gold,8,.46),'room')
  }
  box(0,.035,0,6.7,.04,6.5,v.color)
  for(const s of [-1,1])box(s*3.14,.063,0,.067,.015,6.2,cream)
@@ -807,7 +812,7 @@ function inside(v){
   for(let a of [-1,1])box(s*.52+a*.3,1.58,0,.07,.81,.69,gold)
  }break
  case 9:
- box(0,2,-.22,1.8,1.8,.7,v.color);box(0,2.11,.16,1.46,1.09,.1,'!#54b7c7')
+ box(0,2,-.22,1.8,1.8,.7,v.color);fixture(box(0,2.11,.16,1.46,1.09,.1,'!#54b7c7'),'window')
  ball(.42,1.62,.51,.16,.16,.16,red);box(-.32,1.53,.46,.49,.13,.22,brass)
  }
  })
@@ -853,7 +858,7 @@ function myHouse(){
   for(let j=-3;j<=3;j++)box(.52*j,1.43,-2.92,.34,.03,.34,cream).rotation.y=.785
  }
  if(equipment.display==='tank'){
-  box(4.46,1.84,-3.62,2.16,1.05,.75,navy);box(4.46,1.86,-3.21,2.04,.95,.1,'!#468d95')
+  box(4.46,1.84,-3.62,2.16,1.05,.75,navy);fixture(box(4.46,1.86,-3.21,2.04,.95,.1,'!#468d95'),'window')
   for(let i=0;i<3;i++){
    ball(3.89+i*.55,1.7+i%2*.32,-3.12,.21,.115,.05,i===1?gold:cream)
    ball(3.66+i*.55,1.7+i%2*.32,-3.12,.09,.12,.05,brass)
@@ -1166,11 +1171,7 @@ function updateTown(dt,now){
  if(Math.abs(centerX-p.x)>7||Math.abs(centerZ-p.z)>7){stream();signs()}
  decayImpact(dt)
  el('location').textContent=district(p.x,p.z)
- headlights.intensity=ride&&night?31:0
  if(ride){
- const dir=actor.body.rotation.y
- headlights.position.set(p.x+Math.sin(dir)*2.2,1,p.z+Math.cos(dir)*2.2)
- headlights.target.position.set(p.x+Math.sin(dir)*8,0,p.z+Math.cos(dir)*8)
  const r=rides[ride];r.x=p.x;r.z=p.z;r.angle=actor.body.rotation.y;actor.body.position.y=ride===2?.45:0;engine(speedNow,ride===2)}
  for(const r of movingObjects){
  if(r.id&&r.label&&!availableRides().includes(r)){if(r.obj)r.obj.visible=false;continue}
@@ -1255,9 +1256,9 @@ function day(dt){
  sun.target.position.copy(focus);sun.intensity=night?.5:2.2-twilight
  sun.color.set(night?'#8ebaff':twilight>.25?'#ffab69':'#fff0cd')
  const tint=el('tint')
- tint.style.background=area<0?'linear-gradient(180deg,rgba(237,102,38,'+twilight*.35+'),transparent 90%),rgba(15,21,70,'+(night?.49:.015)+')':'transparent'
+ tint.style.background=area<0&&twilight&&!night?'linear-gradient(180deg,rgba(237,102,38,'+twilight*.18+'),transparent 90%)':'transparent'
  if(area<0&&weatherNow()===2)tint.style.background='linear-gradient(#e5e7db88,#a1b3c32b)'
- if(area<0&&weatherNow()===1)tint.style.background='linear-gradient(#273d5b45,#293c521c)'
+ if(area<0&&!night&&weatherNow()===1)tint.style.background='linear-gradient(#273d5b45,#293c521c)'
  const min=Math.floor(hour*60)
  el('clock').textContent=(night?'Night':hour<12?'Morning':hour<17?'Afternoon':'Evening')+' · '+String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0')
  el('sun').style.left=(night?50:Math.max(4,Math.min(96,(hour-6)*7.8)))+'%'
@@ -1361,6 +1362,7 @@ function signs(){
 }
 function batch(){
  if(stage.userData.town)return
+ collectFixtures(stage,area>=0)
  if(canvas.dataset.gpu){
   const batches=new Map()
   stage.updateMatrixWorld(true)
@@ -1701,8 +1703,15 @@ function loop(now){
  const view=ride?chase:first?eyes:camera
  const visibleBefore=actor.body.visible
  if(first&&!ride)actor.body.visible=false
+ const outdoor=area<0
+ const dark=night&&outdoor
+ skyFill.color.set(dark?'#94aeef':'#fff6f4')
+ skyFill.groundColor.set(dark?'#665f86':'#b9a3b2')
+ skyFill.intensity=dark?.64:outdoor?1.7:1.06
+ if(!outdoor){sun.intensity=night?.53:1.28;sun.color.set(night?'#b0c7ff':'#fff0cd')}
+ const field=state?sources(p,stage,chunks,!outdoor,night,weatherNow()===1,availableRides(),traffic,ride,braking):null
  air.update(!!state&&area<0,night,hour,weatherNow())
- try{output.paint(stage,actors,view,air)}finally{actor.body.visible=visibleBefore}
+ try{output.paint(stage,actors,view,air,field)}finally{actor.body.visible=visibleBefore}
  near=null
  const compactLabels=state&&handheld()&&area===-1?[]:null
  if(state)for(const item of markers){

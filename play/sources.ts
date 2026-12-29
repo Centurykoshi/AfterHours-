@@ -1,0 +1,158 @@
+import * as T from 'three'
+
+// Capture fixtures before static meshes are merged. An unloaded block takes its lights with it.
+export function fixture(mesh,kind){
+ mesh.userData.fixture=kind
+ return mesh
+}
+export function collectFixtures(root,inside=false){
+ const list=root.userData.fixtures=[]
+ root.updateMatrixWorld(true)
+ root.traverse(o=>{
+  const kind=o.userData.fixture
+  if(!kind)return
+  const p=o.getWorldPosition(new T.Vector3())
+  if(kind==='window')p.add(new T.Vector3(0,0,.55).applyQuaternion(o.getWorldQuaternion(new T.Quaternion())))
+  if(kind==='lamp')p.y-=.26
+  list.push({x:p.x,y:p.y,z:p.z,kind})
+ })
+ if(inside&&!list.length)list.push({x:0,y:3.9,z:1,kind:'room'})
+}
+const warm=0xffbd72,amber=0xffa047,white=0xffeed0
+export function lightRig(scene,gpu){
+ const points=[],spots=[]
+ // Fixed shader light counts during streaming and when switching seats.
+ if(gpu){
+  for(let i=0;i<10;i++){
+   const l=new T.PointLight(warm,0,6,2);points.push(l);scene.add(l)
+  }
+  for(let i=0;i<4;i++){
+   const l=new T.SpotLight(white,0,14,.46,.68,1.65)
+   scene.add(l,l.target);spots.push(l)
+  }
+ }
+ const bulbs=[],beams=[]
+ function add(x,y,z,color,power,range,priority=0){
+  bulbs.push({x,y,z,color,power,range,priority})
+ }
+ function vehicle(v,active,brake,level){
+  const bike=v.id===2,angle=v.angle??Math.PI/2
+  const dx=Math.sin(angle),dz=Math.cos(angle),nose=bike?.91:2.17,back=bike?1.09:2.22
+  const pilot=active?-100:0
+  for(const side of bike?[0]:[-1,1]){
+   const x=v.x+dx*nose+dz*side*.645,z=v.z+dz*nose-dx*side*.645
+   const y=bike?1.16:.825,aim=angle+side*.044
+   const pitch=bike?.195:.16
+   beams.push({x,y,z,dx:Math.sin(aim)*Math.cos(pitch),dy:-Math.sin(pitch),dz:Math.cos(aim)*Math.cos(pitch),
+    color:bike?0xffe6b8:white,power:(bike?245:154)*level,range:bike?15:17,angle:bike?.38:.43,priority:pilot})
+  }
+  add(v.x-dx*back,.72,v.z-dz*back,0xff230e,(brake?10:2.3)*level,brake?4:2.7,pilot-3)
+ }
+ function sync(pool,list,p){
+  for(const l of list)l.score=(l.x-p.x)**2+(l.z-p.z)**2+l.priority
+  list.sort((a,b)=>a.score-b.score)
+  if(list.length>pool.length&&gpu){
+   const cutoff=list[pool.length].score
+   for(let i=0;i<pool.length;i++)if(list[i].score>75)list[i].power*=Math.min(1,Math.max(0,(cutoff-list[i].score)/32))
+   list.length=pool.length
+  }
+  for(let i=0;i<pool.length;i++){
+   const light=pool[i],l=list[i]
+   light.intensity=l?l.power:0
+   if(!l)continue
+   light.color.setHex(l.color);light.position.set(l.x,l.y,l.z);light.distance=l.range
+   if(l.angle){
+    light.angle=l.angle
+    light.target.position.set(l.x+l.dx,l.y+l.dy,l.z+l.dz)
+   }
+  }
+ }
+ return function update(p,stage,chunks,inside,night,wet,rides,traffic,ride,braking){
+  bulbs.length=beams.length=0
+  const level=night?1:wet?.52:.17
+  function fixtures(group){
+   for(const a of group.userData.fixtures||[]){
+    const {x,y,z,kind}=a,d=(x-p.x)**2+(z-p.z)**2
+    if(d>625)continue
+    const fade=Math.min(1,(625-d)/300)
+    if(kind==='lamp')add(x,y,z,warm,54*fade,8,-52)
+    else if(kind==='twin')add(x,y,z,warm,30*fade,8,-44)
+    else if(kind==='window')add(x,y,z,inside&&!night?0xffedcd:amber,(inside?12:6)*fade,4.8,12)
+    else if(kind==='market')add(x,y,z,0xffcf88,24*fade,6,-18)
+    else add(x,y,z,0xffd79f,inside?24:12,7)
+   }
+  }
+  if(inside)fixtures(stage)
+  else{
+   if(night)for(const group of chunks.values())fixtures(group)
+   for(const v of rides){
+    const active=v.id===ride
+    if(active||v.owner!=null||night&&v.obj?.visible)vehicle(v,active,active&&braking,active||v.owner!=null?level:.26)
+   }
+   for(const v of traffic)if(v.obj?.visible&&(night||wet))vehicle(v,false,false,level*.8)
+  }
+  sync(points,bulbs,p);sync(spots,beams,p)
+  return {sources:bulbs.concat(beams),dark:night&&!inside,inside}
+ }
+}
+
+// Shade visible surfaces from world-space lights after depth testing. A 4 m grid
+// keeps the cost local even when a long road is visible in the driving camera.
+const linear=Float32Array.from({length:256},(_,i)=>(i/255)**2)
+const display=Uint8ClampedArray.from({length:4096},(_,i)=>255*Math.sqrt(i/4095))
+export function illuminate(image,depth,normals,view,field,scale=0){
+ if(!field||(!field.dark&&!field.sources.length))return
+ const {width:w,height:h,data}=image
+ const grid=new Map()
+ for(const l of field.sources){
+  const c=new T.Color(l.color),r=l.range
+  l.red=c.r;l.green=c.g;l.blue=c.b;l.range2=r*r
+  if(l.angle){l.edge=Math.cos(l.angle);l.inv=1/(Math.cos(l.angle*.32)-l.edge)}
+  for(let a=Math.floor((l.x-r)/4);a<=Math.floor((l.x+r)/4);a++){
+   for(let b=Math.floor((l.z-r)/4);b<=Math.floor((l.z+r)/4);b++){
+    const key=a+b*256
+    if(!grid.has(key))grid.set(key,[])
+    grid.get(key).push(l)
+   }
+  }
+ }
+ const m=view.matrixWorld.elements,eye=!scale
+ const z0=eye?0:m[8]*m[12]+m[9]*m[13]+m[10]*m[14]
+ const unit=eye?2/(h*view.projectionMatrix.elements[5]):1/scale
+ const ar=field.dark?.145:field.inside?.61:1,ag=field.dark?.205:ar,ab=field.dark?.39:ar
+ for(let y=0,j=0;y<h;y++){
+  const row=(h*.5-y)*unit
+  for(let x=0;x<w;x++,j++){
+   const n=normals[j]
+   if(!n)continue
+   const d=eye?1/depth[j]:1,u=(x-w*.5)*unit*d,v=row*d,t=eye?-d:depth[j]-z0
+   const X=m[0]*u+m[4]*v+m[8]*t+m[12],Z=m[2]*u+m[6]*v+m[10]*t+m[14]
+   const list=grid.get(Math.floor(X/4)+256*Math.floor(Z/4))
+   let R=ar,G=ag,B=ab
+   if(list){
+    const Y=m[1]*u+m[5]*v+m[9]*t+m[13]
+    const nx=((n&31)-16)/15,ny=(((n>>5)&31)-16)/15,nz=((n>>10)-16)/15
+    for(let k=0;k<list.length;k++){
+     const l=list[k],a=l.x-X,b=l.y-Y,c=l.z-Z,r2=a*a+b*b+c*c
+     if(r2>=l.range2)continue
+     const dot=nx*a+ny*b+nz*c
+     if(dot<=0)continue
+     const inv=1/Math.sqrt(r2+.0001),cut=1-(r2/l.range2)**2
+     let amount
+     if(l.angle){
+      const cos=-(a*l.dx+b*l.dy+c*l.dz)*inv
+      if(cos<=l.edge)continue
+      const f=Math.min(1,(cos-l.edge)*l.inv)
+      amount=f*f*(3-2*f)*l.power/(1+Math.pow(r2,.825))
+     }else amount=l.power/(1+r2)
+     amount*=dot*inv*cut*cut*.37
+     R+=amount*l.red;G+=amount*l.green;B+=amount*l.blue
+    }
+   }
+   const i=j*4
+   data[i]=display[Math.min(4095,4095*linear[data[i]]*R)|0]
+   data[i+1]=display[Math.min(4095,4095*linear[data[i+1]]*G)|0]
+   data[i+2]=display[Math.min(4095,4095*linear[data[i+2]]*B)|0]
+  }
+ }
+}

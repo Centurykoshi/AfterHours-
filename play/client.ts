@@ -1707,12 +1707,15 @@ const syncLight=()=>{
 }
 $('light').onclick=()=>{
  show('graphics',`<small id="path"></small><h2>Lighting</h2>
- <div class="tiers"><button data-tier="off">Off</button><button data-tier="balanced">Balanced</button><button data-tier="high">High</button></div>
+ ${room?.solo&&!mapData().ride?'<div class="tiers"><button id="wait-day">Wait until 9 am</button><button id="wait-night">Wait until 9 pm</button></div>':''}
+ <p>Street lamps and headlights switch on automatically. Choose the quality of extra shading below.</p>
+ <div class="tiers"><button data-tier="off">Basic</button><button data-tier="balanced">Balanced</button><button data-tier="high">High</button></div>
  <label for="ao">Ambient occlusion <output id="aoPct"></output></label>
  <input type="range" min="0" max="140" step="2" id="ao">
  <label for="sss">Subsurface scattering <output id="sssPct"></output></label>
  <input type="range" min="0" max="140" step="2" id="sss">
  <div class="tiers"><button id="compare">Hold to compare</button><button id="resetGfx">Reset</button></div><button id="graphics-settings" class="settings-entry">Accessibility &amp; help</button>`)
+ if($('wait-night'))for(const [id,h]of [['wait-night',21],['wait-day',9]])$(id).onclick=()=>{if(waitUntil(h))panel.close()}
  for(const b of document.querySelectorAll<HTMLButtonElement>('[data-tier]'))b.onclick=()=>{graphics.change({mode:b.dataset.tier});syncLight()}
  for(const k of ['ao','sss']){
  $(k).oninput=()=>{$(k+'Pct').textContent=$(k).value+'%';if(graphics.backend==='WebGL 2')graphics.change({[k]:Number($(k).value)/100})}

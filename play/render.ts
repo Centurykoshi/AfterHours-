@@ -1,3 +1,4 @@
+import {illuminate} from './sources.js'
 import {pipeline,shadeSoftware} from './lighting.js'
 import * as T from 'three'
 export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.OrthographicCamera){
@@ -24,7 +25,7 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  const point=new T.Vector3(),vtx=new T.Vector3(),n=new T.Vector3(),color=new T.Color()
  let verts=new Float64Array(3072)
  const clip=new Float64Array(12)
- const render=(root,pixels,zbuf,w,h,matrix,scale,cx,cy,eye=null)=>{
+ const render=(root,pixels,zbuf,w,h,matrix,scale,cx,cy,eye=null,normals=null)=>{
  const focal=eye?h*.5*eye.projectionMatrix.elements[5]:0
  const view=(eye||cam).getWorldDirection(new T.Vector3())
  root.updateMatrixWorld(true)
@@ -79,6 +80,7 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  const a=x2-x,b=y2-y,d=x3-x,e=y3-y,det=a*e-b*d
  if(Math.abs(det)<.0001||Math.max(x,x2,x3)<0||Math.min(x,x2,x3)>=w||Math.max(y,y2,y3)<0||Math.min(y,y2,y3)>=h)continue
  n.fromBufferAttribute(geo.attributes.normal,idx?idx[i]:i).applyMatrix3(normalMat).normalize()
+ const packed=obj.material.isMeshBasicMaterial?0:(16+Math.round(n.x*15))|((16+Math.round(n.y*15))<<5)|((16+Math.round(n.z*15))<<10)
  const f=obj.material.isMeshBasicMaterial?1:.48+.72*Math.max(0,n.dot(key))
  color.copy(c).multiplyScalar(f).convertLinearToSRGB()
  const rim=profile?Math.max(0,-n.dot(key))*(1-Math.abs(n.dot(view))*.63)*settings.sss:0
@@ -90,6 +92,7 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  if(s<-.00001||v<-.00001||s+v>1.00001)continue
  const j=Y*w+X,D=z+s*(z2-z)+v*(z3-z)
  if(D<zbuf[j]||(eye&&D<1/eye.far))continue
+ if(normals)normals[j]=packed
  zbuf[j]=D;const m=j*4;pixels[m]=rr;pixels[m+1]=gg;pixels[m+2]=bb;pixels[m+3]=profile===.25?64:profile===.65?166:255
  }
  }
@@ -97,19 +100,20 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  })
  }
  const rot=new T.Matrix4()
- let eyeImage,eyeDepth
+ let eyeImage,eyeDepth,eyeNormals,staticNormals,normals,savedNormals
  let temp,cache,buf,bg,zbg,lastX,lastY
- return {settings,fit(){const ratio=Math.min(1,Math.sqrt(420000/(innerWidth*innerHeight)));canvas.width=Math.round(innerWidth*ratio);canvas.height=Math.round(innerHeight*ratio);env=null},paint(stage,actors,view=cam,air=null){
+ return {settings,fit(){const ratio=Math.min(1,Math.sqrt(420000/(innerWidth*innerHeight)));canvas.width=Math.round(innerWidth*ratio);canvas.height=Math.round(innerHeight*ratio);env=null},paint(stage,actors,view=cam,air=null,field=null){
  if(view!==cam){
   const w=canvas.width,h=canvas.height
   if(eyeImage?.width!==w||eyeImage?.height!==h){
-   eyeImage=ctx.createImageData(w,h);eyeDepth=new Float32Array(w*h)
+   eyeImage=ctx.createImageData(w,h);eyeDepth=new Float32Array(w*h);eyeNormals=new Uint16Array(w*h)
   }
   const sky=air?.sky,frame=new Uint32Array(eyeImage.data.buffer)
   if(sky)for(let y=0;y<h;y++)frame.fill(sky[Math.floor(128*y/h)],y*w,(y+1)*w)
   else frame.fill(0xffb99876)
-  eyeDepth.fill(0)
-  for(const root of [stage,actors])render(root,eyeImage.data,eyeDepth,w,h,view.matrixWorldInverse,1,w/2,h/2,view)
+  eyeDepth.fill(0);eyeNormals.fill(0);view.updateMatrixWorld()
+  for(const root of [stage,actors])render(root,eyeImage.data,eyeDepth,w,h,view.matrixWorldInverse,1,w/2,h/2,view,eyeNormals)
+  illuminate(eyeImage,eyeDepth,eyeNormals,view,field)
   for(let i=3;i<eyeImage.data.length;i+=4)eyeImage.data[i]=255
   ctx.putImageData(eyeImage,0,0);return
  }
@@ -121,7 +125,8 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  env=stage;ppm=Math.min(stage.userData.town?28:38,Math.max(12,p))
  W=Math.ceil(ppm*(w/p+24));H=Math.ceil(ppm*(h/p+20))
  atlas=ctx.createImageData(W,H);depth=new Float32Array(W*H).fill(-999)
- render(env,atlas.data,depth,W,H,rot,ppm,W/2+ox*ppm,H/2-oy*ppm)
+ staticNormals=new Uint16Array(W*H);normals=new Uint16Array(w*h);savedNormals=new Uint16Array(w*h)
+ render(env,atlas.data,depth,W,H,rot,ppm,W/2+ox*ppm,H/2-oy*ppm,null,staticNormals)
  if(on())shadeSoftware(atlas.data,depth,W,H,ppm,settings)
  lastX=lastY=null;bg=new Uint32Array(w*h);zbg=new Float32Array(w*h);temp=ctx.createImageData(w,h);cache=new Uint32Array(atlas.data.buffer);buf=new Float32Array(w*h)
  }
@@ -133,12 +138,14 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  for(let x=0;x<w;x++){
  const col=Math.floor(W/2+(x-w/2)*ratio-(tx-ox)*ppm),i=y*w+x,j=row*W+col
  const ok=row>=0&&row<H&&col>=0&&col<W
+ normals[i]=ok?staticNormals[j]:0
  out[i]=ok&&cache[j]?cache[j]:0xff938345;buf[i]=ok?depth[j]:-999
  }}
- bg.set(out);zbg.set(buf)
- }else{out.set(bg);buf.set(zbg)}
- render(actors,temp.data,buf,w,h,rot,p,w/2+tx*p,h/2-ty*p)
+ bg.set(out);zbg.set(buf);savedNormals.set(normals)
+ }else{out.set(bg);buf.set(zbg);normals.set(savedNormals)}
+ render(actors,temp.data,buf,w,h,rot,p,w/2+tx*p,h/2-ty*p,null,normals)
  if(on())shadeSoftware(temp.data,buf,w,h,p,settings,zbg)
+ illuminate(temp,buf,normals,cam,field,p)
  ctx.putImageData(temp,0,0)
  }}
 }

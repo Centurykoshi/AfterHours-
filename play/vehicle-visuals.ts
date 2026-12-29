@@ -85,7 +85,7 @@ function mergeStatic(parent){
  for(const b of buckets.values()){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(b.n,3));g.setIndex(b.i);g.computeBoundingSphere();const m=new T.Mesh(g,b.mat);m.castShadow=b.castShadow;m.receiveShadow=true;parent.add(m)}
 }
 function bikeModel(color,night,style){
- const g=new T.Group(),body=group(g),silver=steel,head=night?gold:'#f6e1ad'
+ const g=new T.Group(),body=group(g),silver=steel,head=gold
 
  if(style==='tour'){
   for(const side of [-1,1]){
@@ -178,7 +178,7 @@ function sidePanel(parent,s,color){
 function carModel(color,own,variant,night){
  const g=new T.Group(),b=group(g),estate=variant===1,coupe=variant===2,roofY=estate?1.81:coupe?1.43:1.62,
    roofBack=estate?-1.58:coupe?-1.03:-.95,roofFront=coupe?.54:.56,rearBottom=estate?-1.78:coupe?-1.58:-1.37,
-   frontBottom=1.035,belt=1.035,roofColor=own?'#ead7aa':estate?'#d8bf91':coupe?color:'#d5c7b0',head=night?gold:'#ebdcba'
+   frontBottom=1.035,belt=1.035,roofColor=own?'#ead7aa':estate?'#d8bf91':coupe?color:'#d5c7b0',head=gold
  disc(b,0,0,2.34,1.14)
  // Body panels cut actual wheel arches, with rounded/chamfered hood, corners,
  // bumpers and cabin. Still the exact original visual envelope/collider size.
