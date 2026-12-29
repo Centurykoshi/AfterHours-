@@ -524,69 +524,86 @@ function navigationPins(d,a){
  return pins
 }
 function mapBackground(d){
- if(mapPaper)return mapPaper
+ const key=JSON.stringify(d.houses)
+ if(mapPaper?.dataset.key===key)return mapPaper
  const canvas=document.createElement('canvas')
+ canvas.dataset.key=key
  canvas.width=416*MAP_SCALE;canvas.height=264*MAP_SCALE
  const g=canvas.getContext('2d')
  g.scale(MAP_SCALE,MAP_SCALE);g.translate(MAP_HALF_X,MAP_HALF_Z)
  const rect=(x,z,w,h,fill,stroke)=>{g.fillStyle=fill;g.fillRect(x-w/2,z-h/2,w,h);if(stroke){g.strokeStyle=stroke;g.lineWidth=.3;g.strokeRect(x-w/2,z-h/2,w,h)}}
- rect(0,0,416,264,'#e6d4a8')
- // Survey grid, not invented topography. All roads and lots are the actual
- // world street blocks; ponds reflect garden() ellipse radii.
- g.strokeStyle='#b8a777';g.lineWidth=.13;g.setLineDash([1.1,3.5])
- for(let x=-192;x<=192;x+=32){g.beginPath();g.moveTo(x,-132);g.lineTo(x,132);g.stroke()}
- for(let z=-120;z<=120;z+=24){g.beginPath();g.moveTo(-208,z);g.lineTo(208,z);g.stroke()}
- g.setLineDash([])
+ rect(0,0,416,264,'#233d43')
+ // Major boulevards follow the same coordinates as the drivable grid.
  for(const {x,z} of d.streets){
- rect(x,z+3,32,6.4,'#a38c63');rect(x+16,z,6.4,24,'#a38c63')
+  rect(x,z+3,32,4.7,z===0?'#78948d':'#415d61')
+  rect(x+16,z,4.7,24,Math.abs(x+16)===16?'#658580':'#415d61')
  }
- for(const {x,z} of d.streets){
- rect(x,z+3,32,4.8,'#f0e2bc');rect(x+16,z,4.8,24,'#f0e2bc')
- }
- for(const l of d.lots)rect(l.x,l.z,6.8,l.tower?7.36:5.4,l.tower?'#825f49':'#b99c73','#795d40')
- for(const [x,z] of d.houses)rect(x,z,6.55,4.9,'#8d6b4b','#634b37')
+ for(const l of d.lots)rect(l.x,l.z,6.8,l.tower?7.36:5.4,l.tower?'#365157':'#2e484e')
+ for(const [x,z] of d.houses)rect(x,z,6.55,4.9,'#bd8257')
  for(const p of d.parks){
- g.fillStyle='#c2b782';g.beginPath();g.ellipse(p.x,p.z,10.3,5.17,0,0,Math.PI*2);g.fill()
- g.fillStyle='#86a29b';g.strokeStyle='#657e76';g.lineWidth=.35;g.beginPath();g.ellipse(p.x,p.z,9.7,4.75,0,0,Math.PI*2);g.fill();g.stroke()
- g.strokeStyle='#b9cec0';g.lineWidth=.3
- for(let k=-2;k<=2;k++){g.beginPath();g.moveTo(p.x-5,p.z+k*1.2);g.lineTo(p.x+5,p.z+k*1.2);g.stroke()}
+  for(const [w,h,c] of [[12,6,'#436857'],[9,4.3,'#508799'],[8.4,3.7,'#336c82']]){
+   g.fillStyle=c;g.beginPath();g.ellipse(p.x,p.z,w,h,0,0,Math.PI*2);g.fill()
+  }
  }
- // Actual district names from the original world. Stylized cartographic
- // lettering only; no external or game reference map assets.
- g.font='italic 4.5px Georgia,serif';g.textAlign='center';g.fillStyle='#6e573c'
- for(const [name,x] of [['West End',-192],['Harbour',-128],['Old Town',-64],['Lantern Quay',0],['Market',64],['East Bank',128],['Orchard',192]])g.fillText(name,x,-106)
- g.font='600 3.4px Georgia,serif';g.fillText('LOTUS POND',32,13)
- g.strokeStyle='#766044';g.lineWidth=.5;g.strokeRect(-207,-131,414,262)
+ g.font='bold 5px system-ui';g.textAlign='center';g.fillStyle='#b7ccc5'
+ for(const [name,x] of [['WEST END',-178],['HARBOUR',-118],['OLD TOWN',-62],['MARKET',64],['EAST BANK',123],['ORCHARD',175]])g.fillText(name,x,-104)
  mapPaper=canvas;return canvas
 }
 function markMap(g,p,selected=false,size=3.2){
- const color={lead:'#8d402c',case:'#785b38',witness:'#8d402c',venue:'#355d58',home:'#536844',vehicle:'#594b72',district:'#6b604b',player:'#19343b',partner:'#75366b',waypoint:'#963d2e'}[p.kind]||'#775c3e'
- g.save();g.translate(p.x,p.z);g.fillStyle=color;g.strokeStyle='#f9edcc';g.lineWidth=.75
+ const color={lead:'#ffad59',case:'#d3c4a4',witness:'#ffad59',venue:'#87dfce',home:'#b7dc82',vehicle:'#b3a9f5',district:'#91ada9',player:'#fff8dc',partner:'#ff98ca',waypoint:'#ff7756'}[p.kind]||'#775c3e'
+ g.save();g.translate(p.x,p.z);g.fillStyle=color;g.strokeStyle='#142f35';g.lineWidth=.75
  g.beginPath()
  if(['lead','witness','waypoint'].includes(p.kind)){g.moveTo(0,-size-1);g.lineTo(size,0);g.lineTo(0,size+1);g.lineTo(-size,0);g.closePath()}
  else if(p.kind==='vehicle'||p.kind==='venue'){g.rect(-size*.75,-size*.75,size*1.5,size*1.5)}
  else{g.arc(0,0,size*.8,0,Math.PI*2)}
  g.fill();g.stroke()
- if(selected){g.strokeStyle='#63281e';g.lineWidth=.75;g.beginPath();g.arc(0,0,size+2,0,Math.PI*2);g.stroke()}
+ if(selected){g.strokeStyle='#fff3d0';g.lineWidth=.75;g.beginPath();g.arc(0,0,size+2,0,Math.PI*2);g.stroke()}
  g.restore()
 }
+// Reserve symbols first, then place callouts in priority order.
+function mapLabels(g,pins,choice,player,partner){
+ const busy=[...pins,player,partner,readWaypoint()].filter(Boolean).map(p=>[p.x-4,p.z-4,p.x+4,p.z+4])
+ const hitBoxes=[]
+ g.save();g.font='600 5.7px system-ui';g.textAlign='center';g.textBaseline='middle'
+ const priority=p=>p.id===choice?.id?0:['lead','witness','case'].includes(p.kind)?1:2
+ const items=pins.filter(p=>priority(p)<2||p.kind==='venue'||p.kind==='home').sort((a,b)=>priority(a)-priority(b))
+ for(const p of items){
+  const label=p.kind==='witness'?p.label.split(' · ')[0]:p.label
+  const w=Math.min(100,g.measureText(label).width+7),h=10
+  for(const [dx,dz] of [[0,-12],[0,12],[w/2+8,0],[-w/2-8,0],[-w/2-6,-17],[w/2+6,-17],[0,-29],[0,29],[-w/2-6,17],[w/2+6,17]]){
+   const x=Math.max(-205+w/2,Math.min(205-w/2,p.x+dx)),z=p.z+dz
+   const l=x-w/2,r=x+w/2,t=z-h/2,b=z+h/2
+   if(t<-130||b>130||busy.some(([a,c,e,f])=>l<e+2&&r>a-2&&t<f+1&&b>c-1))continue
+   busy.push([l,t,r,b]);hitBoxes.push({l,t,r,b,p})
+   g.strokeStyle=priority(p)<2?'#ffbd78':'#91c2ba';g.lineWidth=.6
+   g.beginPath();g.moveTo(p.x,p.z);g.lineTo(x,z);g.stroke()
+   g.fillStyle=priority(p)===0?'#ffcf88':'#102c32'
+   g.beginPath();g.roundRect(l,t,w,h,2);g.fill()
+   g.fillStyle=['#142e31','#ffcf88','#c8eee5'][priority(p)]
+   g.fillText(label,x,z+.15,w-4);break
+  }
+ }
+ g.restore();return hitBoxes
+}
+const mapHits=new WeakMap()
 function drawMap(canvas,d,pins,choice=null){
  const g=canvas.getContext('2d'),background=mapBackground(d),scale=canvas.width/416
  g.setTransform(1,0,0,1,0,0);g.drawImage(background,0,0,canvas.width,canvas.height)
  g.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2)
- for(const p of pins)markMap(g,p,choice?.id===p.id, p.kind==='lead'||p.kind==='witness'?3.9:2.6)
- const way=readWaypoint();if(way)markMap(g,{...way,kind:'waypoint'},true,4.8)
  const {player,partner,heading}=navState(d)
+ mapHits.set(canvas,mapLabels(g,pins,choice,player,partner))
+ for(const p of [...pins].sort((a,b)=>Number(['lead','witness'].includes(a.kind))-Number(['lead','witness'].includes(b.kind))))markMap(g,p,choice?.id===p.id, p.kind==='lead'||p.kind==='witness'?3.9:2.6)
+ const way=readWaypoint();if(way)markMap(g,{...way,kind:'waypoint'},true,4.8)
  if(!player)return
  if(partner)markMap(g,{...partner,kind:'partner'},false,3.5)
  if(player.inside)markMap(g,{...player,kind:'player'},false,3.9)
  else{
- g.save();g.translate(player.x,player.z);g.rotate(-heading);g.fillStyle='#183039';g.strokeStyle='#fff2cb';g.lineWidth=.8
+ g.save();g.translate(player.x,player.z);g.rotate(-heading);g.fillStyle='#fff8dc';g.strokeStyle='#152e34';g.lineWidth=.8
  g.beginPath();g.moveTo(0,4.6);g.lineTo(-3.2,-2.8);g.lineTo(0,-1.4);g.lineTo(3.2,-2.8);g.closePath();g.fill();g.stroke();g.restore()
  }
  if(choice&&!pins.some(p=>p.id===choice.id))markMap(g,{...choice,kind:'waypoint'},true,3.8)
  // North is negative world z. This compass is geometry, not a copied icon.
- g.save();g.translate(191,-110);g.fillStyle='#5e4936';g.strokeStyle='#5e4936';g.lineWidth=.55
+ g.save();g.translate(196,-116);g.fillStyle='#fff2cb';g.strokeStyle='#fff2cb';g.lineWidth=.55
  g.beginPath();g.moveTo(0,-6);g.lineTo(-2.1,2);g.lineTo(0,.3);g.lineTo(2.1,2);g.closePath();g.fill()
  g.font='600 4.1px Georgia,serif';g.textAlign='center';g.fillText('N',0,-8);g.fillText('S',0,7);g.restore()
 }
@@ -596,7 +613,7 @@ function paintMiniMap(){
  const canvas=$('minimap-canvas');if(!canvas)return
  const d=mapData(),g=canvas.getContext('2d'),{player,partner,heading}=navState(d),background=mapBackground(d),w=canvas.width,h=canvas.height,span=72,scale=w/span
  if(!player)return
- g.setTransform(1,0,0,1,0,0);g.fillStyle='#e6d4a8';g.fillRect(0,0,w,h);g.save()
+ g.setTransform(1,0,0,1,0,0);g.fillStyle='#233d43';g.fillRect(0,0,w,h);g.save()
  g.beginPath();g.arc(w/2,h/2,w/2,0,Math.PI*2);g.clip()
  g.setTransform(scale,0,0,scale,w/2-player.x*scale,h/2-player.z*scale)
  g.drawImage(background,-MAP_HALF_X,-MAP_HALF_Z,416,264)
@@ -608,19 +625,27 @@ function paintMiniMap(){
  markMap(g,{kind:'waypoint',x:player.x+dx*f,z:player.z+dz*f},true,2.6)
  }
  g.restore();g.setTransform(1,0,0,1,0,0);g.save();g.translate(w/2,h/2)
- g.fillStyle='#19343b';g.strokeStyle='#fff2cb';g.lineWidth=1.8
+ g.fillStyle='#fff8dc';g.strokeStyle='#152e34';g.lineWidth=1.8
  if(player.inside){g.beginPath();g.arc(0,0,6,0,Math.PI*2);g.fill();g.stroke()}
  else{g.rotate(-heading);g.beginPath();g.moveTo(0,10);g.lineTo(-7,-6);g.lineTo(0,-2);g.lineTo(7,-6);g.closePath();g.fill();g.stroke()}
- g.restore();g.fillStyle='#6e4932';g.font='bold 17px Georgia,serif';g.textAlign='center';g.fillText('N',w/2,20)
+ g.restore();g.fillStyle='#fff6dc';g.font='bold 17px Georgia,serif';g.textAlign='center';g.fillText('N',w/2,20)
  $('waypoint-label').textContent=way?(Math.hypot(way.x-player.x,way.z-player.z)<5?'Waypoint nearby':'Waypoint · '+way.label):player.inside?'Inside · marker at entrance':'Town map'
 }
 function map(){
  let d=mapData(),pins=navigationPins(d,current());let category='all',mapSig=''
  const currentWaypoint=readWaypoint()
  mapChoice=currentWaypoint?{...currentWaypoint,id:'waypoint-selection',kind:'point',detail:'Your waypoint'}:pins.find(p=>p.kind==='lead'||p.kind==='witness')||pins[0]
- show('map','<small>Lantern Quay · Town survey</small><h2>Map & navigation</h2><div class="map-layout"><section class="map-sheet"><canvas id="atlas" width="1248" height="792" aria-label="Town map; north is up. Choose a destination from the list for keyboard access."></canvas><div class="map-key"><span><i class="key-lead"></i> Case lead / witness</span><span><i class="key-venue"></i> Interior</span><span><i class="key-player"></i> You</span><span><i class="key-partner"></i> Partner</span></div><p id="map-location"></p></section><aside class="map-aside"><h3>Destinations</h3><div id="map-filters" class="tools" aria-label="Map filters"></div><div id="dest" role="list"></div><section class="map-selected"><small>Selected destination</small><h3 id="map-choice"></h3><p id="map-detail"></p><div class="tools"><button id="map-waypoint">Set waypoint</button><button id="map-travel" class="hot">Fast travel</button></div><button id="map-clear">Clear waypoint</button></section></aside></div><p class="map-help">Choose a marked place or click the map to set a point. The waypoint guides direction on your mini-map; it is not a calculated road route.</p>')
+ show('map','<small>Lantern Quay · Town survey</small><h2>Map & navigation</h2><div class="map-layout"><section class="map-sheet"><div class="atlas-window"><canvas id="atlas" width="1248" height="792" aria-label="Town map; north is up. Choose a destination from the list for keyboard access."></canvas></div><div class="map-key"><button id="map-zoom">Zoom in</button><span><i class="key-lead"></i> Case lead / witness</span><span><i class="key-venue"></i> Interior</span><span><i class="key-player"></i> You</span><span><i class="key-partner"></i> Partner</span></div><p id="map-location"></p></section><aside class="map-aside"><input type="search" id="town-search" aria-label="Search destinations" placeholder="Find a place or witness"><div id="map-filters" class="tools" aria-label="Map filters"></div><div id="dest" role="list"></div><section class="map-selected"><small>Selected destination</small><h3 id="map-choice"></h3><p id="map-detail"></p><div class="tools"><button id="map-waypoint">Set waypoint</button><button id="map-travel" class="hot">Fast travel</button></div><button id="map-clear">Clear waypoint</button></section></aside></div><p class="map-help">Choose a marked place or click the map to set a point. The waypoint guides direction on your mini-map; it is not a calculated road route.</p>')
  const atlas=$('atlas');atlas.style.cursor='crosshair'
- const visible=()=>pins.filter(p=>category==='all'||category==='leads'&&['lead','case','witness'].includes(p.kind)||category==='places'&&['venue','district','home'].includes(p.kind)||category==='transport'&&p.kind==='vehicle')
+ const search=$('town-search')
+ search.oninput=()=>{mapChoice=visible()[0]||null;refresh()}
+ $('map-zoom').onclick=()=>{
+  const large=atlas.classList.toggle('enlarged')
+  $('map-zoom').textContent=large?'Fit town':'Zoom in'
+  const frame=atlas.parentElement,center=mapChoice||navState(d).player
+  if(large&&center){frame.scrollLeft=(center.x+208)*atlas.offsetWidth/416-frame.clientWidth/2;frame.scrollTop=(center.z+132)*atlas.offsetHeight/264-frame.clientHeight/2}
+ }
+ const visible=()=>pins.filter(p=>(p.label+' '+p.detail).toLowerCase().includes(search.value.trim().toLowerCase())).filter(p=>category==='all'||category==='leads'&&['lead','case','witness'].includes(p.kind)||category==='places'&&['venue','district','home'].includes(p.kind)||category==='transport'&&p.kind==='vehicle')
  function refresh(){
  const list=visible();drawMap(atlas,d,list,mapChoice)
  $('map-choice').textContent=mapChoice?.label||'Select a destination'
@@ -628,11 +653,12 @@ function map(){
  $('map-waypoint').disabled=!mapChoice;$('map-travel').disabled=!mapChoice
  $('map-clear').disabled=!readWaypoint()
  $('dest').replaceChildren()
+ if(!list.length)$('dest').textContent='No matching destinations.'
  for(const p of list){const b=document.createElement('button');b.textContent=p.label;b.title=p.detail;b.className='map-destination'+(mapChoice?.id===p.id?' active':'');b.setAttribute('aria-pressed',String(mapChoice?.id===p.id));b.onclick=()=>{mapChoice=p;refresh()};$('dest').append(b)}
  for(const b of $('map-filters').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.category===category))
  }
  for(const [id,label] of [['all','All'],['leads','Case'],['places','Places'],['transport','Transport']]){
- const b=document.createElement('button');b.textContent=label;b.dataset.category=id;b.onclick=()=>{category=id;refresh()};$('map-filters').append(b)}
+ const b=document.createElement('button');b.textContent=label;b.dataset.category=id;b.onclick=()=>{category=id;mapChoice=visible()[0]||null;refresh()};$('map-filters').append(b)}
  function locationLine(){
  const n=navState(d);$('map-location').textContent='You: '+(n.player.inside?'inside '+($('location').textContent||'building')+' (entrance marker)':'outdoors')+(n.partner?' · Partner '+(n.partner.inside?'inside a building (entrance marker)':'outdoors'):'')
  }
@@ -649,7 +675,9 @@ function map(){
  locationLine()
  atlas.onclick=e=>{
  const rect=atlas.getBoundingClientRect(),x=clampMap((e.clientX-rect.left)*416/rect.width-208,208),z=clampMap((e.clientY-rect.top)*264/rect.height-132,132)
- const close=visible().map(p=>({p,d:Math.hypot(p.x-x,p.z-z)})).sort((a,b)=>a.d-b.d)[0]
+ const label=mapHits.get(atlas)?.find(b=>x>=b.l&&x<=b.r&&z>=b.t&&z<=b.b)
+ if(label){mapChoice=label.p;refresh();return}
+ const close=visible().sort((a,b)=>Number(b.kind==='witness')-Number(a.kind==='witness')).map(p=>({p,d:Math.hypot(p.x-x,p.z-z)})).sort((a,b)=>a.d-b.d)[0]
  mapChoice=close&&close.d<6?close.p:{id:'map-point',kind:'point',label:'Map point',detail:'Selected town coordinate',x,z};refresh()
  }
  $('map-waypoint').onclick=()=>{if(mapChoice){setWaypoint(mapChoice);fx('pin');panel.close();tell('Waypoint set · '+mapChoice.label)}}
@@ -683,7 +711,9 @@ const chapterPrompts={
  12:['Write each word on its own line and compare the letters at the edges.',
  'Compare the delay and the accidental background noise. Would two independent calls share both?',
  'Translate each digit separately before looking for the matching dock sign.',
- 'Follow the microphone serial number, then compare the inventories with the shapes in the dust.']
+ 'Follow the microphone serial number, then compare the inventories with the shapes in the dust.'],
+ 13:['Compare each dish at the two ends of the return trip. Where could the count change?', 'Use the midnight reading to correct the receipt before checking the lifts.', 'Make one column for the hole and one for the edge. A card must match both.', 'Separate the card owner from the person who touched the handle. Then sketch the shelf.'],
+ 14:['Match the accidental mark first. Then compare how each tool deposits ink.', 'Read the entire line from the other end. Include the numerals.', 'Count the distance between faults, then check what touched the other side.', 'Intersect the key colour with the tooth count. Which instructions were meant for Uma alone?']
 }
 function fieldPrompt(r){
  const a=r.pages.at(-1),s=r.story

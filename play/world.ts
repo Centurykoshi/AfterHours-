@@ -72,7 +72,7 @@ export function switchView(){
  resize();follow(1)
 }
 const output=renderer(canvas,scene,camera)
-const air=atmosphere(scene,canvas)
+const air=atmosphere(scene)
 let stage,maker
 const pi=Math.PI
 let seed=1021
@@ -364,6 +364,7 @@ const names=[['Marigold Villa','Clock House','Rose Cottage'],['Chef’s House','
 names.push(['Reel House','Projection Booth','Ticket Office'],['Ice Lodge','Boiler House','Pier Office'],['Mail Depot','Station House','Fruit Market'],['Glass Gallery','Pump House','Map Archive'],['Jasmine Hall','Photo Studio','Bridal Suite'],['Boat Shed','Light Station','Old Clinic'])
 names.push(['Cinema side office','Archive workroom','Restoration office'])
 names.push(['Portrait Gallery','Pier Workshop','Trust Office'],['Ferry Office','Pump Room','Rescue Post'],['Weather Station','Cab Landing','Dispatch Office'])
+names.push(['Supper Club','Hotel Pantry','Porter’s Lodge'],['Copy Room','Print Shop','Locker Office'])
 const objectNames=['Desk','Radio','Trunk','Books']
 const isMurderCase=()=>state?.id===MURDER_CASE_ID&&!!state?.story
 let murderGeometry=null
@@ -414,7 +415,7 @@ function parked(x,z,color,own=false){
  const variant=own?0:Math.max(0,coatColors.indexOf(color))%3
  const g=createCarVisual(color,own,variant,night);g.position.set(x,0,z);maker.add(g);return g
 }
-let shake=0,cooldown=0,shards=[],bump=0
+let shake=0,cooldown=0,bump=0
 function impact(force){
  if(force<2.4||cooldown>0)return
  cooldown=.62;shake=Math.min(.2,force*.012);bump=.18
@@ -424,24 +425,11 @@ function impact(force){
  damage=1
  rides[ride].obj?.traverse(o=>{if(o.name==='windshield')o.visible=false})
  }
- const p=actor.body.position,a=actor.body.rotation.y
- maker=dynamic
- for(let i=0;i<(glass?22:7);i++){
- const o=box(p.x+Math.sin(a)*1.46,glass?1.3:.52,p.z+Math.cos(a)*1.46,.039,.055+Math.random()*.14,.034,glass?'!#c5f4ff':gold)
- shards.push({o,x:Math.random()*5-2.5,z:Math.random()*5-2.5,y:1+Math.random()*4,t:glass?1.13:.49})
- }
  const flash=el('impact')
  flash.classList.remove('hit');void flash.offsetWidth;flash.classList.add('hit')
  if(glass)handle('damage',null)
 }
-function fragments(dt){
- for(const s of shards){
- s.y-=15*dt;s.o.position.x+=s.x*dt;s.o.position.z+=s.z*dt;s.o.position.y+=s.y*dt;s.o.rotation.x+=dt*13;s.o.rotation.z+=dt*7
- if(s.o.position.y<.11){s.o.position.y=.11;s.y=Math.abs(s.y)*.32;s.x*=.55;s.z*=.55}
- s.t-=dt
- if(s.t<0)dynamic.remove(s.o)
- }
- shards=shards.filter(s=>s.t>=0)
+function decayImpact(dt){
  shake*=Math.exp(-dt*10);bump*=Math.exp(-dt*12);cooldown=Math.max(0,cooldown-dt)
 }
 function landscape(x,z,r,color){
@@ -669,6 +657,18 @@ function inside(v){
  box(0,.062,-3.86,4.7,.1,1.7,navy)
  box(0,2.7,-4.78,4.1,2.61,.22,brass)
  box(0,2.7,-4.6,3.86,2.4,.15,i===0?cream:navy)
+ if(i===10){
+  for(let j=-2;j<=2;j++)box(j*.63,2.68,-4.45,.42,1.5-Math.abs(j)*.42,.12,'!#ffb36d')
+ }else if(i===11){
+  for(let j=-1;j<=1;j++){
+   box(j*1.14,2.68,-4.44,1,1.5,.05,cream)
+   for(let r=0;r<5;r++)box(j*1.14,3.17-r*.23,-4.4,.78,r?.06:.17,.04,r?navy:red)
+  }
+ }else if(i===12){
+  for(let j=-2;j<=2;j++)for(let r of [2.19,3.23]){
+   box(j*.72,r,-4.42,.65,.93,.17,v.color);box(j*.72,r+.17,-4.31,.31,.12,.07,brass)
+  }
+ }
  if(i===0){for(let k=0;k<3;k++)cyl(k-1,2.75,-4.45,.42,.11,[red,aqua,brass][k],10).rotation.x=pi/2}
  if(i===2)parked(0,-3.88,'#608098')
  if(i===3)for(let k=-2;k<=2;k++)pot(k*.84,-4.22,cream)
@@ -705,6 +705,22 @@ function inside(v){
  cyl(0,2.34,0,.33,1.81,brass,12,.59).rotation.z=1.12;break
  case 8:
  box(0,1.68,0,1.63,.87,.78,navy);cyl(0,1.68,.48,.33,.32,stone).rotation.x=pi/2;box(.43,2.23,0,.43,.28,.26,gold);break
+ case 10:
+ if(k===1){cyl(0,1.78,0,.43,1.16,stone);cyl(0,2.39,0,.48,.1,navy);box(0,1.62,.46,.11,.12,.31,brass)}
+ else if(k===2){box(0,1.93,0,2,.11,.12,brass);for(let j=-1;j<=1;j++)box(j*.54,1.68,.08,.43,.56,.05,cream)}
+ else{box(0,1.22,0,2.1,.09,1.15,navy);for(let s of [-1,1]){cyl(s*.5,1.37,0,.44,.21,k?choc:red,16);cyl(s*.5,1.5,0,.45,.08,gold,16)}}break
+ case 11:
+ box(0,1.24,0,1.96,.12,1.14,navy)
+ for(let s of [-1,1])box(s*.89,1.62,0,.13,.84,.86,v.color)
+ box(0,1.36,.21,1.34,.07,.94,cream)
+ cyl(0,1.69,-.15,.28,1.72,k%2?red:choc,12).rotation.z=pi/2
+ cyl(1,1.69,-.15,.38,.11,brass,12).rotation.z=pi/2;break
+ case 12:
+ for(let s of [-1,1]){
+  box(s*.52,1.58,0,.97,.79,.65,k%2?navy:choc)
+  box(s*.52,2,0,.4,.13,.11,brass)
+  for(let a of [-1,1])box(s*.52+a*.3,1.58,0,.07,.81,.69,gold)
+ }break
  case 9:
  box(0,2,-.22,1.8,1.8,.7,v.color);box(0,2.11,.16,1.46,1.09,.1,'!#54b7c7')
  ball(.42,1.62,.51,.16,.16,.16,red);box(-.32,1.53,.46,.49,.13,.22,brass)
@@ -776,12 +792,6 @@ function drivingClear(x,z,heading){
  return nearbyVehicles(x,z).every(b=>!vehiclesOverlap(shape,b))
   &&(!shared()||partner?.[0]!==-1||partner[4]||outsideVehicle(partner[1],partner[2],shape,.32))
   &&vehicleTerrainClear(shape,(a,c)=>stand(a,c,false,.26))
-}
-const vents=houses.map(([x,z])=>[x+2.3,6.32,z-.68])
-for(const {x,z,k,tower} of lots){
- if(venues.some(v=>v.x===x&&v.z===z))continue
- if(!x&&z===18)vents.push([2.3,6.32,z-.68])
- else if(!tower)vents.push([x-2.15,5.32+(k%3)*.56,z-.78])
 }
 const water=new Set(parks.map(p=>p.k))
 function resetStage(){
@@ -1020,7 +1030,7 @@ function mount(i){
 function updateTown(dt,now){
  const p=actor.body.position
  if(Math.abs(centerX-p.x)>7||Math.abs(centerZ-p.z)>7){stream();signs()}
- fragments(dt)
+ decayImpact(dt)
  el('location').textContent=district(p.x,p.z)
  headlights.intensity=ride&&night?31:0
  if(ride){
@@ -1545,7 +1555,7 @@ function loop(now){
  const view=ride?chase:first?eyes:camera
  const visibleBefore=actor.body.visible
  if(first&&!ride)actor.body.visible=false
- air.update(view,p,paused()?0:dt,!!state&&area<0,night,hour,duty?.weather,ride,speedNow,actor.body.rotation.y,handheld(),chunks,streets,parks,houses,vents)
+ air.update(!!state&&area<0,night,hour,duty?.weather)
  try{output.paint(stage,actors,view,air)}finally{actor.body.visible=visibleBefore}
  near=null
  const compactLabels=state&&handheld()&&area===-1?[]:null

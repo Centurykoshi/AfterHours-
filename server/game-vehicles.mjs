@@ -85,7 +85,7 @@ export function applyVehicleAction(r,i,m,now){
   if(d<.29||d>1.10||!r.vehicles.filter(v=>v.id!==current.id).every(v=>outsideVehicle(p[1],p[2],body(v),.30)))return error('There is no safe exit beside the parked vehicle.');
   Object.assign(current,candidate,{owner:null});r.vehicleMotionAt[current.id-1]=now;r.pos[i]=p;
  }else{
-  if(p[0]<OUTDOOR||p[0]>13||!Number.isInteger(p[0])||p[0]===OUTDOOR&&!inTown(p[1],p[2]))return error('Invalid map position.');
+  if(p[0]<OUTDOOR||p[0]>16||!Number.isInteger(p[0])||p[0]===OUTDOOR&&!inTown(p[1],p[2]))return error('Invalid map position.');
   if(current){
    if(p[0]!==OUTDOOR||p[4]!==current.id)return error('Park and exit the vehicle before walking or entering an interior.');
    const moved=updateRide(r,current,p[1],p[2],p[3],now);

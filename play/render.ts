@@ -111,7 +111,7 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
   eyeDepth.fill(0)
   for(const root of [stage,actors])render(root,eyeImage.data,eyeDepth,w,h,view.matrixWorldInverse,1,w/2,h/2,view)
   for(let i=3;i<eyeImage.data.length;i+=4)eyeImage.data[i]=255
-  ctx.putImageData(eyeImage,0,0);air?.paint(ctx,view,eyeDepth,w,h);return
+  ctx.putImageData(eyeImage,0,0);return
  }
  const w=canvas.width,h=canvas.height,p=w/(cam.right-cam.left)
  cam.updateMatrixWorld();rot.copy(cam.matrixWorldInverse).setPosition(0,0,0)
@@ -139,6 +139,6 @@ export function renderer(canvas:HTMLCanvasElement,scene:T.Scene,cam:T.Orthograph
  }else{out.set(bg);buf.set(zbg)}
  render(actors,temp.data,buf,w,h,rot,p,w/2+tx*p,h/2-ty*p)
  if(on())shadeSoftware(temp.data,buf,w,h,p,settings,zbg)
- ctx.putImageData(temp,0,0);air?.paint(ctx,view,buf,w,h)
+ ctx.putImageData(temp,0,0)
  }}
 }

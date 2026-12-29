@@ -42,3 +42,17 @@ body.playing #markers .night-stop{background:var(--print);color:#fff4dc}
 }
 @media(max-height:510px){.nw .nw-heading{padding:4px 65px 4px 6px}.nw .nw-heading small{display:none}.nw .nw-heading h2{display:inline;margin-right:10px!important}body #panel.nightwatch #nw-status{font-size:13px;padding:4px}body #dock #watch-start{width:auto}}
 body #panel.nightwatch #page{width:100%;max-width:none;margin:0;padding:0}
+
+body #panel.map{width:min(1280px,97vw);max-width:97vw}
+body #panel.map #page{width:100%;max-width:none}
+.atlas-window{overflow:auto;aspect-ratio:416/264;border-radius:8px;background:#233d43;overscroll-behavior:contain}
+body .map-sheet #atlas{border:none;border-radius:0;max-width:none}
+body .map-sheet #atlas.enlarged{width:200%;touch-action:pan-x pan-y}
+body #panel.map .map-key{background:#19363c;color:#f2eedb;padding:6px 10px;border-radius:6px}
+body .map-key .key-lead{background:#ffad59;transform:rotate(45deg)}
+body .map-key .key-venue{background:#87dfce}
+body .map-key .key-player{background:#fff8dc}
+body .map-key .key-partner{background:#ff98ca}
+body #panel.map #town-search{width:100%;min-width:0;box-sizing:border-box;margin-bottom:8px;padding:9px 12px;background:#fff9eb;color:#173a3b;border:1px solid #ac9972;border-radius:6px}
+body #panel.map #dest{max-height:clamp(120px,26dvh,300px)}
+body #panel.map #dest .active{background:#214b4d!important;color:white!important}

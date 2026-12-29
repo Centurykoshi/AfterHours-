@@ -60,7 +60,41 @@ chapter('The berth cipher','The tape says 3, 1, 2. Three dock symbols appear on 
 chapter('The voice in the cab','A dispatcher sent the recording to divert the patrol. Find the operator and the hidden cargo.',[
  ['Who made the recording?','Rafi','Uma','Rafi','Jin'],['What went missing?','Film cans','Film cans','Cash','Medicine']],
  ['The tape carries microphone serial R7.','Rafi signed out R7. Uma had U2 and Jin had J4.','The cash seals were intact.','The pharmacy counted every crate.','The cinema shipment arrived six reels short.','Metal circles in the taxi dust match the empty film rack.'],
- 'R7 identifies Rafi. The missing reels and circular prints identify the shipment.','The reels turn up in a locker. Rafi had tried to hide the only surviving footage of the quay before the flood.')]}
+ 'R7 identifies Rafi. The missing reels and circular prints identify the shipment.','The reels turn up in a locker. Rafi had tried to hide the only surviving footage of the quay before the flood.')]},
+{title:'The Thirteenth Ticket',category:'Heist',hook:'Twelve dinners went up to the penthouse. Thirteen came back. One hid a stolen diamond.',cast:['Nila','Oren','Bea'],roles:['Counter detective','Lift inspector'],acts:[
+chapter('An extra mouth','The hotel diamond disappears during supper. One of thirteen returned meal lids has a gem-sized dent.',[
+ ['Which meal was a decoy?','Pie','Soup','Pie','Toast'],['Where was it added?','Pantry','Diner','Suite','Pantry']],
+ ['The diner sent six soups, four pies and two toasts.','The suite returned six soups, four pies and two toasts.','The lift has one intermediate stop, the pantry.','At the bottom a porter counted six soups, five pies and two toasts.','The extra lid still carries a flake of diamond setting.','The bottom camera shows the porter never touched the trays.'],
+ 'Only the pie count rose between the suite and the porter. The pantry was the only stop.','A strip of receipt paper is wedged in the dent. The ink has run, except for a time.'),
+chapter('Borrowed minutes','The extra pie was rung through the pantry till. A runner swears the lift had already passed.',[
+ ['When was the sale in real time?','00:09','00:05','00:09','00:13'],['Which lift took it?','Blue','Red','Gold','Blue']],
+ ['The till printed 00:13 for the extra pie.','At midnight the till read 00:04.','Nobody adjusted the till during the shift.','The blue lift stopped at the pantry from 00:08 to 00:10.','Red left at 00:06. Gold arrived at 00:12.','The pie went into the open lift the instant the receipt printed.'],
+ 'Subtract the four fast minutes. Only Blue was open at 00:09.','The blue lift has no buttons inside. A punched card summoned it.'),
+chapter('The missing corner','Each worker carried a single card. The lift scanner saved two features before it jammed.',[
+ ['Whose card opened Blue?','Bea','Oren','Bea','Nila'],['Which detail rules out Nila?','Edge','Edge','Colour','Hole']],
+ ['The scanner saw a round hole.','Nila and Bea carry round punches.','Oren carries a star punch.','Both bottom corners passed the scanner intact.','Nila alone has a clipped bottom edge.','All three cards are green.'],
+ 'The round hole excludes Oren. The intact edge excludes Nila.','Bea admits lending the card. She slipped a spoonful of violet jam under the handle first.'),
+chapter('Violet fingers','The pantry camera shows a single gloved hand using the card and hiding the stone in a numbered tin.',[
+ ['Who used the card?','Oren','Nila','Bea','Oren'],['Which tin holds the stone?','Tin 6','Tin 6','Tin 4','Tin 8']],
+ ['Only the thief touched the wet jam after Bea set the trap.','Oren wore linen. Nila wore leather. Bea wore rubber.','The thief used the middle tin on the shelf.','A linen thread is trapped in the jam beneath the handle.','The shelf reads 8, 6, 4 from left to right.','Each worker kept the same gloves on all evening.'],
+ 'The thread identifies Oren. The middle tin is six.','Under a layer of candied violets lies the diamond. Bea frames the thirteenth ticket above the till.')]},
+{title:'A Face in the Margins',category:'Blackmail',hook:'A newspaper prints a confession in tomorrow’s edition. The woman who signed it is sitting beside you.',cast:['Uma','Sol','Kit'],roles:['Copy editor','Print examiner'],acts:[
+chapter('The impossible byline','Uma denies signing the confession. Compare the page with her old letters before the morning run.',[
+ ['Where did the signature come from?','Rent letter','Birthday card','Rent letter','Petition'],['How was it transferred?','Stamp','Pen','Stencil','Stamp']],
+ ['The signature includes a tiny crescent from a coffee ring.','Only the rent letter has a coffee ring.','The birthday card and petition are spotless.','Ink forms a raised border around the entire imprint.','A rubber stamp leaves raised edges. A stencil leaves gaps.','The line has no gaps and no pressure groove from a pen.'],
+ 'The crescent ties the signature to the rent letter. Raised edges identify the stamp.','The editor pulls the page. A second copy slides under the door with a demand for cash.'),
+chapter('Mirror type','The demand includes a line of type accidentally printed backwards. It gives a drop location and a box number.',[
+ ['Which location?','Pier','Park','Pier','Mill'],['Which box?','Box 12','Box 21','Box 7','Box 12']],
+ ['The backwards line reads 21 REIP.','Every character position was reversed, including digits.','The mill has no lockers.','Box 21 is welded shut.','A receipt for box 12 carries fresh printing ink.','Box 7 was removed last winter.'],
+ 'Read the whole string backwards to obtain PIER 12.','There is no money in the box. A carbon sheet shows the blackmailer booked a private print run.'),
+chapter('Two presses','Someone slipped the demand into one of three jobs. Identify the press and the job from its mechanical faults.',[
+ ['Which press?','West','East','West','Hand'],['Which job?','Menus','Posters','Labels','Menus']],
+ ['Every fifth line on the demand dips.','West slips every fifth line. East slips every sixth.','The hand press has no feed rollers and leaves straight lines.','The back of the demand bears a wet offset of a price list.','Only the menus included prices.','The posters and labels were already dry when the demand was printed.'],
+ 'The five-line pattern matches West. The wet price list puts it in the menu run.','A torn apron pocket hangs from the feed lever. A brass locker key is still inside.'),
+chapter('Last edition','The key opens the operator’s personal locker. Inside is a ledger and an envelope addressed to Uma.',[
+ ['Who sent the demand?','Kit','Kit','Sol','Uma'],['What was the real target?','Ledger','Cash','Stamp','Ledger']],
+ ['The key has two teeth and a blue enamel head.','Sol and Kit have blue keys. Uma has a red key.','Sol alone has three teeth. The others have two.','The envelope says to leave the cash and bring the original book of debts.','The ledger lists every debt Kit erased from the public accounts.','The stamp was thrown away before the demand was sent.'],
+ 'Blue and two teeth identify Kit. The private instructions demand the ledger.','Uma prints the missing accounts where the confession would have been. By breakfast every debtor has a copy.')]}
 ]
 const categories=['Heist & logic','Heist & logic','Heist & logic','Object ordering','Chronological','Object ordering','Chronological','Chronological','Chronological','Murder mystery']
 function caseMenu(catalog){

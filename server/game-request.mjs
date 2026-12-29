@@ -22,7 +22,7 @@ export function validateGameAction(input){
  if(m.version!==undefined&&!int(m.version,0,2147483646))return bad('Invalid room revision.');
  if(t==='menu')return {ok:true,value:{type:'menu'}};
  if(t==='create'){
-  if(!int(m.id,0,12)||(m.avatar!==undefined&&!int(m.avatar,0,1))||typeof m.solo!=='boolean')return bad('Choose a valid investigation.');
+  if(!int(m.id,0,14)||(m.avatar!==undefined&&!int(m.avatar,0,1))||typeof m.solo!=='boolean')return bad('Choose a valid investigation.');
   if(!validSeatClaim(m.createClaim))return bad('Refresh this game to securely open a recoverable shared room.');
   return {ok:true,value:{type:t,id:m.id,avatar:m.avatar??0,solo:m.solo,createClaim:m.createClaim}};
  }
@@ -46,9 +46,9 @@ export function validateGameAction(input){
    if(!id(m.recordId)||!int(m.step,0,2)||!Array.isArray(m.marks)||m.marks.length>7||!m.marks.every(n=>int(n,0,6))||
     m.photo!==undefined&&(!str(m.photo,6200)||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(m.photo)))return bad('Invalid field observation.')
    break;
-  case 'switch-case':if(!int(m.id,0,12))return bad('Invalid case.');break;
+  case 'switch-case':if(!int(m.id,0,14))return bad('Invalid case.');break;
   case 'walk':case 'vehicle-enter':case 'vehicle-exit':
-   if(!int(m.moveSeq,0,2147483646)||!Array.isArray(m.pos)||![4,5].includes(m.pos.length)||!m.pos.every(x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<240)||!int(m.pos[0],-1,13)||(m.pos.length===5&&!int(m.pos[4],0,3)))return bad('Invalid movement update.');
+   if(!int(m.moveSeq,0,2147483646)||!Array.isArray(m.pos)||![4,5].includes(m.pos.length)||!m.pos.every(x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<240)||!int(m.pos[0],-1,16)||(m.pos.length===5&&!int(m.pos[4],0,3)))return bad('Invalid movement update.');
    if(t!=='walk'&&(!int(m.vehicle,1,3)||m.pos.length!==5||m.pos[0]!==-1||m.pos[4]!==0))return bad('Invalid shared vehicle action.');
    if(t==='vehicle-exit'&&(!Array.isArray(m.park)||m.park.length!==3||!m.park.every(x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<240)))return bad('Invalid parked vehicle pose.');
    break;
