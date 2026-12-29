@@ -259,13 +259,27 @@ function carModel(color,own,variant,night){
  mergeStatic(b)
  return g
 }
+function signals(g,bike){
+ const blink=[]
+ for(const s of [-1,1]){
+  const pair=group(g)
+  box(pair,bike?-1.033:-2.166,bike?.89:.79,s*(bike?.27:.79),.053,.093,.122,'!#ffb01c')
+  box(pair,bike?.85:2.144,bike?1.06:.79,s*(bike?.23:.8),.06,.089,.101,'!#ffb01c')
+  pair.visible=false;blink.push(pair)
+ }
+ const reverse=group(g)
+ if(!bike)for(const s of [-1,1])box(reverse,-2.166,.78,s*.38,.06,.092,.118,'!#fff3db')
+ reverse.visible=false
+ g.userData.blink=blink;g.userData.reverse=reverse
+ return g
+}
 function instantiate(key,create){
  if(!templates.has(key))templates.set(key,create())
  const g=templates.get(key).clone(true);g.userData.wheels=[];g.userData.steering=[]
  g.traverse(o=>{if(o.name==="brake"){g.userData.brake=o;o.visible=false}if(o.name.startsWith('wheel-'))g.userData.wheels.push(o);if(o.name.startsWith('steer-front-'))g.userData.steering.push(o)})
  return g
 }
-export function createCarVisual(color,own,variant,night){return instantiate(`car/${color}/${own}/${variant}/${night}`,()=>carModel(color,own,variant,night))}
+export function createCarVisual(color,own,variant,night){return signals(instantiate(`car/${color}/${own}/${variant}/${night}`,()=>carModel(color,own,variant,night)),false)}
 export function createBikeVisual(color,night,style="moto"){
  const frame=instantiate(`bike/${color}/${night}/${style}`,()=>bikeModel(color,night,style))
  const root=new T.Group()
@@ -276,5 +290,6 @@ export function createBikeVisual(color,night,style="moto"){
   return mark
  })
  root.userData={frame,contacts,brake:frame.userData.brake,wheels:frame.userData.wheels,steering:frame.userData.steering}
+ signals(root,true)
  return root
 }

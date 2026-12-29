@@ -25,7 +25,11 @@ export const events=[
  ['The second courier',6,'Two drivers claim the sealed parcel. The real one knows the countersign.'],
  ['The ransom postcard',11,'A photograph of your own front door arrived in the post. Identify where the photographer stood.'],
  ['A strange broadcast',7,'A distress call repeats three intervals. Send the echo in reverse.'],
- ['The broken till',9,'The clerk says the till balances. Audit the receipts before the owner calls the police.']
+ ['The broken till',9,'The clerk says the till balances. Audit the receipts before the owner calls the police.'],
+ ['The crossing',13,'A runner fled a car at the west crossing. Check the time on the fuel slip.'],
+ ['A voice upstairs',3,'Someone is calling from a locked flat. Identify the window for the rescue crew.'],
+ ['The angler’s tin',10,'A fisherman has hooked a sealed tin. His catch record may identify its owner.'],
+ ['A shadow at the depot',15,'A brown car followed you home. Match its plates against the garage ledger.']
 ]
 export const decor=[['Harbour rug',12],['Reading lamp',18],['Window garden',24],['Trophy shelf',30]]
 export const calls=['Slate','Heron','Ember','Finch']
@@ -65,6 +69,10 @@ export function caseStatus(f){return f.lost&&f.ink?"Backup recovered":f.secured?
 export function eventProblem(event){
  const {kind:j,key:k}=event
  switch(j){
+ case 6:return ['The car reached the crossing at 20:'+(20+k)+', six minutes after leaving the pumps. Which slip?', [18,14,16].map(t=>'20:'+(t+k)),[1]]
+ case 7:return ['The caller is one floor above flat '+(12+k)+'. Four flats per floor.',[3,5,4].map(n=>'Flat '+(12+k+n)),[2]]
+ case 8:return ['Flowers are stamped on the tin. A reed seller, a florist and a mechanic lost their tackle. The florist has already claimed a bag. Only the reed seller uses tins.',['Reed seller','Florist','Mechanic'],[0]]
+ case 9:return ['The driver reversed the last two digits of '+(81+k%7)+' on the false plate. Which digits did you see?', [String(81+k%7).split('').reverse().join(''),String(81+k%7),String(41+k)],[0]]
  case 0:return ['Load '+(10+k)+' A. Choose the pair.',[3,7+k,4,9+k].map(n=>n+' A'),[0,1]]
  case 1:return ['The freshest trail is the only paw print on top of the rain marks.',['Wet silt fills paw','Paw cuts through silt','Rain covers paw'],[1]]
  case 2:return ['Dispatch says the driver repeats the word AFTER '+calls[k%4]+'. The roster wraps around. '+calls.join(' · '),calls,[(k+1)%4]]
@@ -140,6 +148,11 @@ export function applyWatch(s,m,seat,pos,now=Date.now(),random=Math.random,duo=fa
   s.file={job,key:1+seed(14),shift:seed(8),badges:shuffle(4,random),turn:0,limit:s.rep>=6?7:5,secured:false,lost:false,
    questioned:[0,0,0,0],trust:Array(4).fill(s.rep<2?0:1),stress:[0,0,0,0],accounts:{},ruled:[],proof:[],lead:-1,wrong:[],weather:seed(3)}
   add('New file · '+jobs[n].title+'. Each field action advances one move.')
+ }else if(op==='street'){
+  if(s.event||s.nextStreet>now)return fail('The duty line is busy.')
+  const kind=[6,7,8,9,0,3,4,1][(s.streetCount||0)%8]
+  s.streetCount=(s.streetCount||0)+1;s.nextStreet=now+150000
+  s.event={kind,key:seed(8),attempts:0};add('Incoming call · '+events[kind][0])
  }else if(op==='dispatch'){
   if(s.event)return fail('A call is already open.')
   const kind=mod((s.lastCall??seed(6))+1+seed(5),6)

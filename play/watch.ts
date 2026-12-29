@@ -38,13 +38,14 @@ export function watchDesk({career,get,show,panel,send,fx,mapData,travel,watchSce
  const pins=()=>stops().map((v,i)=>({...v,kind:v.actor===undefined?'lead':'witness',id:'watch-'+i,detail:'Night Watch · '+sites[v.site][0]}))
  function sync(){
   const f=live(),list=stops()
-  watchScene({key:JSON.stringify(list),stops:list,tail:f?.tail,weather:f?.weather,wear:s.wear,animal:s.adopted,home:!!s.rev},skew)
+  watchScene({incident:s.event?.kind,key:JSON.stringify(list),stops:list,tail:f?.tail,weather:f?.weather,wear:s.wear,animal:s.adopted,home:!!s.rev},skew)
   paintTrack()
  }
  function update(r){
   const name='afterhours.watch.v1.'+r.code+'.'+r.born
   const first=key!==name
   if(first){
+   nextStreet=Date.now()+65000
    skew=0;arrival=null;nextCheck=0;tracked=false;key=name;s=freshWatch();raw=null
    if(r.solo){
     try{raw=JSON.parse(localStorage.getItem(key)||'null')}catch{}
@@ -103,6 +104,7 @@ export function watchDesk({career,get,show,panel,send,fx,mapData,travel,watchSce
   if(success){
    if(op==='open'){draft='';sequence=[];frame=0;frequency=880;focus=-1;toggleTrack(true)}
    if(op==='dispatch')toggleTrack(true)
+   if(op==='street'){tell('Unknown caller · '+events[s.event.kind][0]+' · Night Watch → Dispatch');return}
    if(after)page=after
    if(op==='tail'){arrival=null;panel.close();fx('start');return}
    if(op==='track'){
@@ -238,10 +240,11 @@ export function watchDesk({career,get,show,panel,send,fx,mapData,travel,watchSce
    },'hot')+nav('Leads'))
  }
  function dispatch(){
-  if(!s.event)return title('Dispatch desk','Take a short call between investigations. Resolve it on the first attempt for ten coins. A corrected report earns four.')+action('Accept next call','dispatch','','','hot')+note(s.calls+' incidents resolved')
+  const toggle=btn(localStorage['quay.calls']==='off'?'Enable street calls':'Silence street calls',()=>{localStorage['quay.calls']=localStorage['quay.calls']==='off'?'on':'off';render()})
+  if(!s.event)return toggle+title('Dispatch desk','Take a short call between investigations. Resolve it on the first attempt for ten coins. A corrected report earns four.')+action('Accept next call','dispatch','','','hot')+note(s.calls+' incidents resolved')
   const e=s.event,[label,site,brief]=events[e.kind],[prompt,options,answer]=eventProblem(e)
-  if(!at(site))return title(label,brief)+trip(site)
-  return title(label,brief)+card('At the scene',note(prompt)+row(options.map((op,i)=>btn(op,()=>{
+  if(!at(site))return title(label,brief)+trip(site)+toggle
+  return title(label,brief)+toggle+card('At the scene',note(prompt)+row(options.map((op,i)=>btn(op,()=>{
    if(answer.length===1)return act('respond',i)
    if(e.kind===0&&sequence.includes(i))return
    if(sequence.length===answer.length)sequence=[]
@@ -303,8 +306,13 @@ export function watchDesk({career,get,show,panel,send,fx,mapData,travel,watchSce
   }
  }
  track.onclick=()=>open(arrival?.page||(live()?'Leads':s.event?'Dispatch':'Cases'))
+ let nextStreet=Date.now()+65000
  setInterval(()=>{
   if(document.hidden||!get())return
+  if(Date.now()>nextStreet&&!pending&&!panel.open&&!s.event&&!live()&&!s.game&&(!s.bw||s.bw.stage===7)&&(get().solo||get().seat===0)&&localStorage['quay.calls']!=='off'){
+   nextStreet=Date.now()+160000
+   if(position()[0]===-1)void act('street')
+  }
   const t=live()?.tail
   if(t){
    paintTrack()

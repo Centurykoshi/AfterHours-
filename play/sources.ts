@@ -20,7 +20,24 @@ export function collectFixtures(root,inside=false){
 }
 const warm=0xffbd72,amber=0xffa047,white=0xffeed0
 export function lightRig(scene,gpu){
- const points=[],spots=[]
+ const points=[],spots=[],halos=[]
+ let shadow
+ function optics(){
+  const c=document.createElement('canvas');c.width=c.height=64
+  const ctx=c.getContext('2d'),grad=ctx.createRadialGradient(32,32,0,32,32,32)
+  for(const [r,a] of [[0,1],[.16,.56],[.36,.21],[.7,.04],[1,0]])grad.addColorStop(r,'rgba(255,255,255,'+a+')')
+  ctx.fillStyle=grad;ctx.fillRect(0,0,64,64)
+  const map=new T.CanvasTexture(c)
+  for(let i=0;i<14;i++){
+   const halo=new T.Sprite(new T.SpriteMaterial({map,transparent:true,opacity:.45,blending:T.AdditiveBlending,depthWrite:false}))
+   halo.visible=false;scene.add(halo);halos.push(halo)
+  }
+  shadow=new T.SpotLight(warm,0,9,1.15,.56,2)
+  shadow.shadow.mapSize.set(512,512);shadow.shadow.normalBias=.025;shadow.shadow.bias=-.0006
+  shadow.shadow.camera.near=.18
+  scene.add(shadow,shadow.target)
+ }
+ if(gpu)optics()
  // Fixed shader light counts during streaming and when switching seats.
  if(gpu){
   for(let i=0;i<10;i++){
@@ -67,14 +84,29 @@ export function lightRig(scene,gpu){
    }
   }
  }
- return function update(p,stage,chunks,inside,night,wet,rides,traffic,ride,braking){
+ return function update(p,stage,chunks,inside,night,wet,rides,traffic,ride,braking,options){
   bulbs.length=beams.length=0
+  const {torch,angle,fog,blackout,quality,clock,reverse,turn}=options
   const level=night?1:wet?.52:.17
+  if(torch&&!ride){
+   const dx=Math.sin(angle),dz=Math.cos(angle)
+   beams.push({x:p.x+dx*.56,y:1.38,z:p.z+dz*.56,dx:dx*.967,dy:-.255,dz:dz*.967,color:0xfff6de,power:156,range:12,angle:.37,priority:-200,torch:true})
+  }
+  if(ride){
+   const v=rides.find(v=>v.id===ride)
+   if(v){
+    const a=v.angle,dx=Math.sin(a),dz=Math.cos(a),tail=ride===2?1.1:2.24
+    if(reverse)add(v.x-tail*dx,.68,v.z-tail*dz,white,5,3.6,-160)
+    if(turn&&clock%850<430)for(const t of [1,-1])add(v.x+t*tail*dx+turn*dz*.74,.77,v.z+t*tail*dz-turn*dx*.74,0xff880c,3.8,2.3,-135)
+   }
+  }
   function fixtures(group){
    for(const a of group.userData.fixtures||[]){
     const {x,y,z,kind}=a,d=(x-p.x)**2+(z-p.z)**2
     if(d>625)continue
-    const fade=Math.min(1,(625-d)/300)
+    let fade=Math.min(1,(625-d)/300)
+    if(!inside&&blackout&&Math.hypot(x-blackout.x,z-blackout.z)<18)continue
+    if(kind==='lamp'&&Math.round(Math.abs(x+z))%5===0&&(clock+Math.abs(x)*113)%23000<380)fade*=.68+.31*Math.sin(clock*.048)
     if(kind==='lamp')add(x,y,z,warm,54*fade,8,-52)
     else if(kind==='twin')add(x,y,z,warm,30*fade,8,-44)
     else if(kind==='window')add(x,y,z,inside&&!night?0xffedcd:amber,(inside?12:6)*fade,4.8,12)
@@ -92,7 +124,26 @@ export function lightRig(scene,gpu){
    for(const v of traffic)if(v.obj?.visible&&(night||wet))vehicle(v,false,false,level*.8)
   }
   sync(points,bulbs,p);sync(spots,beams,p)
-  return {sources:bulbs.concat(beams),dark:night&&!inside,inside}
+  const lights=bulbs.concat(beams)
+  if(gpu){
+   shadow.intensity=0
+   const pole=bulbs.find(l=>l.priority<=-44&&l.priority>=-52&&l.score<0)
+   shadow.castShadow=quality==='high'&&!!pole
+   if(shadow.castShadow){
+    shadow.position.set(pole.x,pole.y-.31,pole.z+.16);shadow.target.position.set(pole.x,0,pole.z+.7)
+    shadow.intensity=pole.power*.73
+    points[bulbs.indexOf(pole)].intensity*=.4
+   }
+   for(let i=0;i<halos.length;i++){
+    const h=halos[i],l=lights[i]
+    h.visible=!!l&&!l.torch&&l.power>.2&&(night||inside||l.color===0xff230e)
+    if(!h.visible)continue
+    h.position.set(l.x,l.y+(l.priority===-52?.22:0),l.z)
+    h.scale.setScalar(l.angle?1.6:l.power<6?1.15:2.45)
+    h.material.color.setHex(l.color);h.material.opacity=Math.min(.54,l.power*.05)
+   }
+  }
+  return {sources:lights,dark:night&&!inside,inside,wet:wet&&!inside,fog}
  }
 }
 
@@ -101,7 +152,7 @@ export function lightRig(scene,gpu){
 const linear=Float32Array.from({length:256},(_,i)=>(i/255)**2)
 const display=Uint8ClampedArray.from({length:4096},(_,i)=>255*Math.sqrt(i/4095))
 export function illuminate(image,depth,normals,view,field,scale=0){
- if(!field||(!field.dark&&!field.sources.length))return
+ if(!field||(!field.dark&&!field.sources.length&&!field.fog))return
  const {width:w,height:h,data}=image
  const grid=new Map()
  for(const l of field.sources){
@@ -146,6 +197,10 @@ export function illuminate(image,depth,normals,view,field,scale=0){
       amount=f*f*(3-2*f)*l.power/(1+Math.pow(r2,.825))
      }else amount=l.power/(1+r2)
      amount*=dot*inv*cut*cut*.37
+     if(field.wet&&ny>.94&&Y<.04&&Y>=0){
+      const reflected=(b*m[9]-a*m[8]-c*m[10])*inv
+      if(reflected>.79)amount*=1+3.6*Math.pow(reflected,22)
+     }
      R+=amount*l.red;G+=amount*l.green;B+=amount*l.blue
     }
    }
@@ -153,6 +208,10 @@ export function illuminate(image,depth,normals,view,field,scale=0){
    data[i]=display[Math.min(4095,4095*linear[data[i]]*R)|0]
    data[i+1]=display[Math.min(4095,4095*linear[data[i+1]]*G)|0]
    data[i+2]=display[Math.min(4095,4095*linear[data[i+2]]*B)|0]
+   if(field.fog){
+    const f=Math.max(0,Math.min(.69,(eye?d-3:-t-40)*.022))
+    data[i]+=(181-data[i])*f;data[i+1]+=(202-data[i+1])*f;data[i+2]+=(211-data[i+2])*f
+   }
   }
  }
 }

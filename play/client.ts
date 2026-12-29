@@ -1,3 +1,5 @@
+import {studio as turntable} from './studio.js'
+import {toggleTorch,posture,takePhoto} from './world.js'
 import {careerDesk} from './career.js'
 import {watchDesk} from './watch.js'
 import {profile,fieldBook,fieldDelta,mergeDesk} from './field.js'
@@ -315,9 +317,12 @@ async function openInterview(topicId){
 function showInterview(t){
  const v=venues.find(v=>v.id===t.venue)
  if(!v)return
+ const note='witness.'+room.code+'.'+room.id+'.'+room.pages.length+'.'+t.id
+ const visits=Number(sessionStorage[note]||0)
+ sessionStorage[note]=String(visits+1)
  const title=t.host+' · '+t.title
  if(t.challenged)return talk(title,t.correction,[['Review journal',journal],['Back to host',()=>visit('host',v)]])
- talk(title,t.claim+'<br><br>'+t.followup,[
+ talk(title,(visits>1?'“You already asked me that.” They look at the door. ':visits?'They hesitate before repeating the account. ':'')+t.claim+'<br><br>'+t.followup,[
   ['Present evidence',()=>showInterviewEvidence(t.id)],['Review journal',journal],['Back to host',()=>visit('host',v)]])
 }
 function showInterviewEvidence(id){
@@ -406,7 +411,35 @@ async function workSurface(request){
 }
 const career=careerDesk({show,panel,travel,mapData,fx,dress,tell,courier,setWaypoint,townTime,testRide,solo:()=>room?.solo,watch:()=>nightWatch.open('Breakwater')})
 const nightWatch=watchDesk({career,get:()=>room,show,panel,send,fx,mapData,travel,watchScene,setWaypoint,tell,readAloud})
+function examineCopy(title,text){
+ const type=/reel|film|tape|recording/i.test(title)?'reel':/key|lock/i.test(title)?'key':'file'
+ show('exhibit','<small>Evidence desk · Study copy</small><h2>'+escapeText(title)+'</h2><section id="turntable"><canvas tabindex="0" aria-label="Rotate exhibit" width="720" height="300" style="width:100%;touch-action:none;cursor:grab"></canvas><div class="tools"><button data-flip>Turn over</button><button data-zoom>Magnify</button><button id="return-book">Journal</button></div><p><output aria-live="polite"></output></p></section>')
+ turntable($('turntable'),{type,text},'evidence',null)
+ $('return-book').onclick=journal
+}
+const printsKey='quay.contact.v1'
+function album(){
+ let items=[]
+ try{items=JSON.parse(localStorage.getItem(printsKey)||'[]').filter(i=>i?.url?.startsWith('data:image/jpeg;base64,'))}catch{}
+ show('album','<small>Private · On this device</small><h2>Scene photographs</h2><p>Camera captures the world without the interface. The last eight photographs stay on this device.</p><button id="photo-new" class="hot">Take photograph</button><section id="prints"></section>')
+ for(const item of items){
+  const fig=document.createElement('figure'),img=document.createElement('img'),cap=document.createElement('figcaption')
+  img.src=item.url;img.alt=item.label;img.style.width='100%';img.loading='lazy';cap.textContent=item.label
+  fig.append(img,cap);$('prints').append(fig)
+ }
+ $('photo-new').onclick=()=>{panel.close();takePhoto((url,label)=>{
+  try{localStorage.setItem(printsKey,JSON.stringify([{url,label},...items].slice(0,8)));fx('stamp');album()}catch{tell('No storage available for this photograph.')}
+ })}
+}
+function fieldTools(){
+ show('toolsheet','<small>Lantern Quay</small><h2>Field kit</h2><div class="case-menu-actions"><button id="torch">Flashlight · F</button><button id="album">Scene camera</button><button id="desk">Evidence desk</button><button id="calls">Dispatch</button><button id="pose">Lean back</button><button id="coffee">Drink coffee</button></div><p>Walk to stand up. Find a bench to sit. When driving, use Z and X for indicators and H for the horn.</p>')
+ $('torch').onclick=()=>{panel.close();toggleTorch()}
+ $('album').onclick=album;$('desk').onclick=pinboard;$('calls').onclick=()=>nightWatch.open('Dispatch')
+ for(const id of ['pose','coffee'])$(id).onclick=()=>{panel.close();posture(id==='pose'?'lean':'coffee')}
+}
 function interact(kind,r){
+ if(kind==='feedback')return tell(r)
+ if(kind==='coffee')return speech(r,'Fresh coffee from the night shift. First cup is on the house.',[['Take a cup',()=>{panel.close();posture('coffee')}],['Visit the market',()=>career.open('Market')]])
  if(kind==='career')return career.open(r)
  if(kind==='night')return nightWatch.open(r)
 
@@ -897,7 +930,7 @@ async function chooseInvestigation(){
 }
 
 $('leave').onclick=()=>{
- show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-camera">'+cameraLabel()+' · C</button><button class="hot" id="menu-career">Town life · Fish &amp; trade</button><button id="menu-break">The Breakwater files</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
+ show('exit','<h2>Case menu</h2><p>Resume the investigation, adjust the interface, or return to the quay.</p><div class="case-menu-actions"><button id="menu-resume" class="hot">Resume investigation</button><button id="menu-camera">'+cameraLabel()+' · C</button><button class="hot" id="menu-career">Town life · Fish &amp; trade</button><button id="kit">Field kit · Camera &amp; flashlight</button><button id="menu-break">The Breakwater files</button><button id="menu-watch">Night Watch</button><button id="menu-cases">Change investigation</button><button id="menu-hint">Free field hint</button><button id="menu-invite" hidden></button><button id="menu-sound"></button><button id="menu-light">Lighting</button><button id="menu-radio">Toggle radio</button><button id="menu-zoom">Change zoom</button><button id="menu-settings">Accessibility &amp; help</button><button id="menu-replay">Replay first-room guide</button><button id="menu-leave">Return to cases</button></div>')
  for(const action of ['radio','zoom'])$('menu-'+action).onclick=()=>{panel.close();$(action).click()}
  if(mapData().ride){
   const horn=document.createElement('button');horn.textContent='Sound horn · H'
@@ -907,6 +940,7 @@ $('leave').onclick=()=>{
  listenButton($('page').querySelector('.case-menu-actions'),'Radio briefing','Lantern Quay dispatch. '+room.title+'. '+$('objective').textContent+'. '+$('clock').textContent)
  $('menu-camera').onclick=()=>{panel.close();switchView();if(firstPerson())tell('Drag to look around · C or Menu to switch back')}
  $('menu-career').onclick=()=>career.open()
+ $('kit').onclick=fieldTools
  $('menu-break').onclick=()=>nightWatch.open('Breakwater')
  $('menu-watch').onclick=()=>nightWatch.open()
  $('menu-cases').onclick=chooseInvestigation
@@ -1152,6 +1186,7 @@ function visit(kind,r){
  if(kind==='host'){
  const options=[['Browse collection',()=>{tab=3;query=v.name;journal()}],['Ask for a lead',()=>{const clue=current().spots.find(s=>!s.found);talk(v.host,clue?'I did not see the whole incident. Search the known case locations, then compare independent accounts.':'You’ve searched your locations. Ready to compare notes?',[['Deduce',deduce]])}]]
  for(const t of (current().interviews||[]).filter(t=>t.active&&t.venue===v.id))options.unshift([t.challenged?'Review · '+t.title:(t.heard?'Continue interview · ':'Interview · ')+t.title,()=>openInterview(t.id)])
+ if(v.id===14)options.unshift(['Coffee and toast',()=>{panel.close();posture('coffee');life('Read')}])
  if(v.id===6)options.unshift(['Repair windshield',()=>{repair();fx('repair');talk(v.host,'New windshield fitted. You’re good to go.')}])
  if(v.id===8)options.unshift(['Play broadcast',()=>tune()])
  talk(v.host+' · '+v.name,schedule.label+' · '+v.story,options);return
@@ -1414,7 +1449,7 @@ function murderJournal(){
  page+='<div class="cards">'
  for(const e of [...s.records].sort((a,b)=>Number(pinned.includes(b.id))-Number(pinned.includes(a.id))||(a.foundAt||0)-(b.foundAt||0))){
  const meta=(e.kind==='testimony'?'Testimony':'Recorded source')+' · '+location(e.location)
- page+=card(e.title,'<p class="story-exact">'+esc(e.text)+'</p><div class="record-meta">'+esc('Filed '+storyTime(e.foundAt)+(r.solo?'':e.foundBy===r.seat?' · You':' · Partner'))+'</div><div class="tools">'+btn(pinned.includes(e.id)?'Unpin':'Pin',()=>r.board?send('board',{items:[e.id],present:!pinned.includes(e.id)}):toggle(store.pins,e.id))+btn(store.checked.includes(e.id)?'Reviewed ✓':'Mark reviewed',()=>toggle(store.checked,e.id))+(!r.solo&&e.seat===r.seat&&!e.shared&&!s.closed?btn('Share with partner',()=>send('murder-share',{recordId:e.id}),'hot'):e.shared?'<span class="story-badge">Shared</span>':'')+placeBtn(e)+'</div>',meta,[e.title,location(e.location),e.text,e.person].filter(Boolean).join(' '),'got')
+ page+=card(e.title,'<p class="story-exact">'+esc(e.text)+'</p><div class="record-meta">'+esc('Filed '+storyTime(e.foundAt)+(r.solo?'':e.foundBy===r.seat?' · You':' · Partner'))+'</div><div class="tools">'+btn('Inspect in 3D',()=>examineCopy(e.title,e.text))+btn(pinned.includes(e.id)?'Unpin':'Pin',()=>r.board?send('board',{items:[e.id],present:!pinned.includes(e.id)}):toggle(store.pins,e.id))+btn(store.checked.includes(e.id)?'Reviewed ✓':'Mark reviewed',()=>toggle(store.checked,e.id))+(!r.solo&&e.seat===r.seat&&!e.shared&&!s.closed?btn('Share with partner',()=>send('murder-share',{recordId:e.id}),'hot'):e.shared?'<span class="story-badge">Shared</span>':'')+placeBtn(e)+'</div>',meta,[e.title,location(e.location),e.text,e.person].filter(Boolean).join(' '),'got')
  }
  page+='</div>'
  const missing=s.resources.filter(e=>!e.collected).length
@@ -1617,7 +1652,7 @@ function journal(){
  const searchText=clues?(found?[spot(s),...s.lines].join(' '):'Unfiled source'):[s.name,s.v.name,s.v.stations[s.k]].join(' ')
  page+='<article class="record '+(found?'got':'')+'" data-search="'+escapeText(searchText)+'"><small>'+(found?'✓ ': '○ ')+escapeText(clues?(found?(s.foundBy===1-r.seat&&!r.solo?'Partner · ':'')+spot(s):'Unfiled source'):s.v.name+' · '+s.v.stations[s.k])+'</small>'
  if(clues){
- page+='<p>'+(found?s.lines.join('<br>'):'Investigate the known scenes')+'</p><div class="tools">'+(found?btn(pin?'Unpin':'Pin',()=>r.board&&clues?send('board',{items:[String(s.id)],present:!pin}):toggle(data.pins,s.id))+btn(read?'Reviewed ✓':'Mark reviewed',()=>toggle(data.checked,s.id))+btn('Link',()=>{chosen=String(s.id);go(2)})+(s.artifact&&s.inspection&&typeof inspectRecordedArtifact==='function'?btn('Inspect record',()=>inspectRecordedArtifact(s.id)):''):btn('Open map',map))+'</div>'
+ page+='<p>'+(found?s.lines.join('<br>'):'Investigate the known scenes')+'</p><div class="tools">'+(found?btn('Inspect in 3D',()=>examineCopy(spot(s),s.lines.join(' ')))+btn(pin?'Unpin':'Pin',()=>r.board&&clues?send('board',{items:[String(s.id)],present:!pin}):toggle(data.pins,s.id))+btn(read?'Reviewed ✓':'Mark reviewed',()=>toggle(data.checked,s.id))+btn('Link',()=>{chosen=String(s.id);go(2)})+(s.artifact&&s.inspection&&typeof inspectRecordedArtifact==='function'?btn('Inspect record',()=>inspectRecordedArtifact(s.id)):''):btn('Open map',map))+'</div>'
  }else page+='<h3>'+s.name+'</h3>'+btn('Visit',()=>{panel.close();travel(s.v.x,s.v.z+4.26)})
  page+='</article>'
  }

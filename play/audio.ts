@@ -62,7 +62,7 @@ function stationery(kind){
 
 let stepBuffer,last=0
 function emitCue(kind:string){try{document.dispatchEvent(new CustomEvent('quay:cue',{detail:kind}))}catch{}}
-export function fx(kind:string,indoors=false,running=false){
+export function fx(kind:string,indoors=false,running=false,surface="stone"){
  if(!['step','door','find','solve','paper','stamp','pencil'].includes(kind))return effect(kind)
  if(['door','find','solve','paper','pencil','stamp'].includes(kind))emitCue(kind)
  if(!enabled||!context||document.hidden)return
@@ -75,7 +75,10 @@ export function fx(kind:string,indoors=false,running=false){
  }
  const t=context.currentTime,foot=kind==='step'
  if(foot&&t-last<(running?.205:.31))return
- if(foot){last=t;if(indoors)sweep(250,104,.091,.052);else sweep(2700,900,.095,.055,.02,true)}
+ if(foot){last=t;if(surface==='grass')sweep(3200,700,.18,.047,0,true)
+ else if(surface==='wet'){sweep(780,330,.11,.08,0,true);sweep(3500,1800,.13,.045,.04,true)}
+ else if(surface==='tile'){sweep(1450,320,.07,.048,0,true);sweep(980,240,.1,.022,.07,true)}
+ else if(indoors)sweep(250,104,.091,.052);else sweep(2700,900,.095,.055,.02,true)}
  const dur=foot?.115:.25,buf=stepBuffer||context.createBuffer(1,Math.floor(context.sampleRate*dur),context.sampleRate),data=buf.getChannelData(0)
  if(!stepBuffer)for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(foot?.5:.065)*Math.pow(1-i/data.length,2)
  stepBuffer=buf
@@ -95,13 +98,17 @@ export function tune(){
 station.onended=()=>track.volume=.21
 control.addEventListener('click',()=>{if(!enabled){station.pause();track.volume=.21}})
 let motor,level
+let lastMotor=-1,lastPitch=-1
 export function engine(rpm,bike=false){
  if(!context)return
  if(!motor){
  motor=context.createOscillator();motor.type='triangle';level=context.createGain();level.gain.value=0;motor.connect(level).connect(mix);motor.start()
  }
- level.gain.setTargetAtTime(rpm<0||!enabled?0:.042,context.currentTime,.06)
- motor.frequency.setTargetAtTime((bike?82:45)+Math.max(0,rpm)*(bike?6:3),context.currentTime,.09)
+ const gear=Math.min(3,Math.floor(Math.max(0,rpm)/(bike?4:5)))
+ const pitch=(bike?76:43)+Math.max(0,rpm)*(bike?10:5.1)-gear*(bike?23:14)
+ const gain=rpm<0||!enabled?0:.031+Math.min(.023,rpm*.0015)
+ if(Math.abs(gain-lastMotor)>.001||gain===0&&lastMotor!==0){level.gain.setTargetAtTime(gain,context.currentTime,.06);lastMotor=gain}
+ if(Math.abs(pitch-lastPitch)>.6){motor.frequency.setTargetAtTime(pitch,context.currentTime,.09);lastPitch=pitch}
 }
 export function crash(power,glass){
  emitCue(glass?'glass':'crash')
@@ -160,7 +167,8 @@ function bed(name,volume){
 let nextCar=0,nextStep=0,nextWeather=0,nextRoom=0,lastArea=-99
 let nextChat=0,chatTurn=null,chatLocation=-1
 const panFor=(x,z)=>Math.min(1,Math.max(-1,(x*.976-z*.22)/Math.max(2,Math.hypot(x,z))))
-function stage(area,hour,car,walker,person){
+let nextDistrict=0,nextRadio=0
+function stage(area,hour,car,walker,person,space){
  const now=context.currentTime
  if(area!==lastArea){lastArea=area;nextRoom=now;chatTurn=null}
  if(area>=0&&now>=nextRoom){
@@ -180,13 +188,33 @@ function stage(area,hour,car,walker,person){
  }
  if(now>=nextWeather){
   nextWeather=now+2.3
-  const wet=hour>=16&&hour<18
+  const wet=space.wet
   const gain=area<0?1:.21
   if(wet){
    sweep(4900,3400,3.8,.085*gain,0,true,-.4)
    for(let j=0;j<9;j++)sweep(2900+j*90,790,.065,.078*gain,Math.random()*2.3,true,Math.random()*2-1)
    if(Math.random()<.14){sweep(111,40,3,.36*gain,0,true,.6);emitCue('thunder')}
   }else if(area<0)sweep(325,110,4,.093,0,true,Math.sin(now*.17))
+ }
+ if(now>nextDistrict&&!voiceActive()&&!reading){
+  nextDistrict=now+13+Math.random()*16
+  const zone=space.district,pan=Math.random()*1.6-.8
+  if(area>=0){
+   for(let i=0;i<5;i++)sweep(210+(i%2)*72,155,.25,.025,i*.32,true,pan)
+  }else if(zone===0||zone===5){
+   for(let i=0;i<8;i++)sweep(660,180,.2,.043,i*.29,true,pan*(1-i*.23))
+   sweep(158,116,2.6,.026,0,false,pan)
+  }else if(zone===1){sweep(112,100,2,.03,0,false,-.55);sweep(84,76,2,.018,.08,false,-.55)}
+  else if(zone===2||zone===3){
+   for(const hz of [412,839,1168])sweep(hz,hz*.998,2.8,.012,0,false,pan)
+  }else if(zone===4){for(let i=0;i<7;i++)sweep(340+i%3*70,185,.5,.042,i*.24,true,pan)}
+  else clip('dog',.065)
+ }
+ if(now>nextRadio&&Number.isFinite(space.radio)&&area<0&&station.paused&&!reading&&!voiceActive()){
+  nextRadio=now+6
+  const pan=Math.max(-1,Math.min(1,space.radio/7)),volume=.028*(1-Math.abs(space.radio)/10)
+  sweep(1650,750,.35,volume,0,true,pan)
+  for(let i=0;i<6;i++)sweep(490+i%2*125,285,.24,volume,i*.23+.25,true,pan)
  }
  if(car&&now>=nextCar){
   nextCar=now+2.8
@@ -235,7 +263,7 @@ export function surroundings(outside,night,water,traffic,space=null){
  if(!ready()||context.currentTime<sceneAt)return
  sceneAt=context.currentTime+.18
  const speech=voiceActive()
- if(space)stage(space.area,space.hour,space.car,space.walker,space.person)
+ if(space)stage(space.area,space.hour,space.car,space.walker,space.person,space)
  const voice=document.documentElement?.dataset
  if(voice&&voice.ducked!==(speech?'yes':'no')){
   voice.ducked=speech?'yes':'no'
@@ -247,8 +275,8 @@ export function surroundings(outside,night,water,traffic,space=null){
  station.volume=call?.33:.84
  door.volume=call?.28:.6
  bed('birds',outside&&!night?.12:0)
- bed('night',outside&&night?.10:0)
- bed('water',outside?water*.22:0)
+ bed('night',night?(outside?.1:.019):0)
+ bed('water',outside?Math.max(water*.22,space?.district===1?.065:0):0)
  if(!space&&outside&&traffic>0)effect('passing',traffic)
 }
 function sweep(from,to,seconds,volume,delay=0,noise=false,pan=0){
