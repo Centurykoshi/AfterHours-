@@ -687,7 +687,7 @@ function neighbourhood(x,z,k,h){
  }
 }
 const shopMotion=[]
-function animateStreet(now,dt);animateIncident(now){
+function animateStreet(now,dt){
  const old=maker;maker=dynamic
  let count=0
  for(const v of venues){
@@ -1329,7 +1329,7 @@ function updateTown(dt,now){
  const p=actor.body.position
  if(Math.abs(centerX-p.x)>7||Math.abs(centerZ-p.z)>7){stream();signs()}
  decayImpact(dt)
- animateStreet(now,dt)
+ animateStreet(now,dt);animateIncident(now)
  el('location').textContent=district(p.x,p.z)
  if(ride){
  const r=rides[ride];r.x=p.x;r.z=p.z;r.angle=actor.body.rotation.y;actor.body.position.y=ride===2?.45:0;engine(speedNow,ride===2)}
